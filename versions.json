@@ -2,10 +2,10 @@
   "schema": 1,
   "widgets": {
     "life": {
-      "version": "4.0.1",
+      "version": "5.0.0",
       "file": "Life_Flow.js",
-      "sha256": "b30c2f83b35e5333552394a4df073a87e69b5fe359ddcd89103853ad2de63f79",
-      "notes": "Atmosphere Hotfix: устранено перекрытие фонового изображения градиентом, усилены дождь/снег и прозрачность карточек, диагностика отрисовки и устойчивость к ошибкам кэша."
+      "sha256": "dc97f9c26f545c94fba37cb253e3c26858ea3cc8a3d61c9dd4c0c385564175e9",
+      "notes": "Life Flow 5 beta: новый интерфейс и snapshot-архитектура, Weather Lab, отдельный установщик и тестовая ветка. Stable 4.0.1 remains on main."
     },
     "school": {
       "version": "16.4.0",
