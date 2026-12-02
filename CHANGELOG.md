@@ -11,3 +11,5 @@
 - Life Flow 3.0.0: dashboard and card builder, local love photo and plans, tasks, manual savings goal, focus notifications, estimated school departure, rule-based assistant, PC media, daily recap, themes and quick actions. Existing Sandbox and PC read-only integration unchanged. No external AI, direct HealthKit, cloud sync, or remote power control.
 
 - Life Flow 3.0.1: mode-aware GPS and schedule loading; per-run schedule and tram parsing cache; one-pass next tram selection; bounded weather artwork cache; lazy dashboard calculations and PC fetch only for visible cards; adaptive refresh requests for manually selected modes. Existing settings and features retained.
+
+- Life Flow 3.0.2: native manual refresh action beside mode switch; force data refresh for the current mode, compact small-widget header; legacy medium/large URL fallback opens a fresh preview. No settings changes.

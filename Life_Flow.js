@@ -1,4 +1,4 @@
-// FLOW-PAYLOAD life 3.0.1
+// FLOW-PAYLOAD life 3.0.2
 // Life Flow v2.3.1 Sandbox wallet, Food Diary and Mode Switch — standalone Scriptable widget
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
@@ -495,7 +495,28 @@ return await ngControl();}
 async function ngQuick(){const i=await ngChoose('Quick Actions','',['Расписание уроков','Транспорт','Мои задачи','Focus','Открыть Команды']);if(i===0)await classDetails('both',getNow());else if(i===1)await openContext();else if(i===2)await ngTasks();else if(i===3)await ngFocusMenu();else if(i===4)Safari.open('shortcuts://');}
 async function ngControl(){await loadSchedule();for(let j=0;j<20;j++){const i=await ngChoose('Life Flow 3.0 · Control Center','Локальные настройки.',['Выбрать режим','Конструктор виджета','Темы','Love Flow','Task Flow','Money Goals','Focus Flow','Smart Morning','Life Assistant','Music Flow','Итоги дня','Quick Actions','Предпросмотр панели']);if(i<0)return;if(i===0)await modeMenu('');else if(i===1)await ngBuilder();else if(i===2)await ngTheme();else if(i===3)await ngLove();else if(i===4)await ngTasks();else if(i===5)await ngGoals();else if(i===6)await ngFocusMenu();else if(i===7)await ngMorningMenu(getNow(),await getWeather(false));else if(i===8)await ngDetail('assistant',getNow(),lifeSettings());else if(i===9)await ngDetail('music',getNow(),lifeSettings());else if(i===10)await ngDetail('recap',getNow(),lifeSettings());else if(i===11)await ngQuick();else if(i===12){const now=getNow(),settings=lifeSettings(),[wx,pc]=await Promise.all([getWeather(false),visibleCards(ngSettings(),'large').some(x=>x==='pc'||x==='music')?lifePC(settings):Promise.resolve({})]);const widget=renderLife(now,'dashboard',wx,null,settings,{rows:[]},pc,activityInfo(pc,now,settings),'large','dashboard');await widget.presentLarge();}}}
 
-function lifeHeader(w,mode,now,wx,family,big){const h=row(w),a=col(h);text(a,'LIFE FLOW',big?17:11,C.white,'bold');const status=row(a);symbol(status,ICONS_LIFE[mode],11,C.blue);status.addSpacer(3);text(status,`${MODES_LIFE[mode]} · ${hm(now)}`,big?12:9,C.muted);h.addSpacer();if(wx){symbol(h,weatherIcon(wx.code,wx.day),big?22:16,C.yellow);h.addSpacer(3);}text(h,wx?temp(wx.t)+(wx.stale?'*':''):'—°',big?24:19,C.white,'bold');h.addSpacer(4);modeButton(h,family);}
+
+// A widget action runs main with force=true, bypassing normal data cache TTLs.
+function lifeRefreshButton(p,family,mode){
+ if(family.startsWith('accessory'))return;
+ const control=p.addStack();
+ if(typeof control.setAction==='function'){
+  try{control.setAction('Обновить Life Flow',{id:'life.refresh'});control.size=new Size(21,24);control.centerAlignContent();control.addSpacer();text(control,'↻',15,C.blue,'bold');control.addSpacer();return;}catch(_){}
+ }
+ if(typeof control.addButton==='function'){try{control.addButton('↻',{id:'life.refresh'});return;}catch(_){}}
+ if(typeof control.addRefreshButton==='function'){try{control.addRefreshButton('↻');return;}catch(_){}}
+ // Older Scriptable: a URL can only be an independent tap target in medium/large widgets.
+ if(family!=='small'){control.url=actionURL({view:'preview',refresh:'1',refreshFamily:family,mode});text(control,'↻',15,C.blue,'bold');}
+}
+
+function lifeHeader(w,mode,now,wx,family,big){
+ if(family==='small'){
+  const h=row(w);text(h,'LIFE FLOW',11,C.white,'bold');h.addSpacer();lifeRefreshButton(h,family,mode);h.addSpacer(2);modeButton(h,family);
+  const status=row(w);symbol(status,ICONS_LIFE[mode],10,C.blue);status.addSpacer(3);text(status,MODES_LIFE[mode],9,C.muted);status.addSpacer();text(status,wx?temp(wx.t)+(wx.stale?'*':''):'—°',12,C.white,'bold');return;
+ }
+ const h=row(w),a=col(h);text(a,'LIFE FLOW',big?17:11,C.white,'bold');const status=row(a);symbol(status,ICONS_LIFE[mode],11,C.blue);status.addSpacer(3);text(status,MODES_LIFE[mode]+' · '+hm(now),big?12:9,C.muted);h.addSpacer();
+ if(wx){symbol(h,weatherIcon(wx.code,wx.day),big?22:16,C.yellow);h.addSpacer(3);}text(h,wx?temp(wx.t)+(wx.stale?'*':''):'—°',big?24:19,C.white,'bold');h.addSpacer(4);lifeRefreshButton(h,family,mode);h.addSpacer(3);modeButton(h,family);
+}
 function lifeCard(p,width,title,icon,accent){const c=panel(p,width,7,accent),h=row(c);symbol(h,icon,13,accent);h.addSpacer(4);text(h,title,10,accent,'bold');c.addSpacer(4);return c;}
 function lifeHome(w,inner,pc,activity,big){const r=row(w),width=Math.floor((inner-6)/2),p=lifeCard(r,width,'МОЙ ПК','desktopcomputer',C.blue);if(pc.ok){text(p,`CPU ${pc.cpu}%`,big?20:15,C.white,'bold');progress(p,pc.cpu/100,C.blue,width-14,3);p.addSpacer(3);text(p,`RAM ${pc.ram}%${pc.gpuTemp!=null?' · GPU '+pc.gpuTemp+'°':''}`,11,C.muted);}else{text(p,pc.configured?'Нет связи':'Не подключён',13,C.white,'bold');text(p,'Настройки ПК',9,C.muted);}r.addSpacer(6);const g=lifeCard(r,width,activity.title,activity.icon,activity.color);const name=text(g,activity.name,big?19:15,C.white,'bold');name.lineLimit=2;g.addSpacer(2);text(g,activity.sub,10,C.muted);w.addSpacer(6);const h=row(w),b=phoneBattery();symbol(h,b?.charging?'battery.100.bolt':'battery.75percent',15,C.green);h.addSpacer(4);text(h,b?`iPhone ${b.level}%${b.charging?' · зарядка':''}`:'iPhone · заряд неизвестен',11,C.green,'bold');h.addSpacer();text(h,'Подробнее ›',9,C.muted);}
 function lifePlans(w,inner,mode,now,settings,events,big){const tomorrow=firstTomorrow(now),r=row(w),width=Math.floor((inner-6)/2),a=lifeCard(r,width,mode==='evening'?'ЗАВТРА':'СОБЫТИЯ',mode==='evening'?'book.fill':'calendar',C.blue);if(mode==='evening'){text(a,tomorrow?hm(tomorrow.start):'Нет уроков',big?22:16,C.white,'bold');text(a,tomorrow?subject(tomorrow.subj):'Можно отдохнуть',10,C.muted);}else{const ev=events.rows[0];text(a,ev?dateText(getNow(new Date(ev.start))):events.enabled?'Нет событий':'Календарь выключен',13,C.white,'bold');text(a,ev?ev.title:events.error?'Нет доступа':events.enabled?'На ближайшие дни':'Можно подключить',9,C.muted);}r.addSpacer(6);const b=lifeCard(r,width,'ОТСЧЁТ','hourglass',C.pink),next=countdowns(now,settings)[0];text(b,next?(next.days===0?'Сегодня':`${next.days} дн.`):'—',big?22:17,C.white,'bold');text(b,next?.name||'Добавь дату',10,C.muted);w.addSpacer(6);const ev=mode==='evening'?eventForTomorrow(now,events)[0]:events.rows[1];text(w,ev?`${ev.allDay?'Весь день':hm(getNow(new Date(ev.start)))} · ${ev.title}`:events.error?'Календарь: нет доступа':events.enabled?'Нет дополнительных событий':'Календарь можно включить в настройках',10,C.muted);}
@@ -518,8 +539,9 @@ async function main(){
   const i=await lifeMenu();
   if(i===2){await lifeSetup();return;}if(i===3){await calendarSetup();return;}if(i===4){await lifeGPS(true);return;}if(i===5){await modeMenu(param);return;}if(i===6){await bankMenu();return;}if(i===7){await foodMenu();return;}if(i===8){await ngControl();return;}if(i===1)preview=true;else if(i!==0)return;
  }
- const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):'medium',n=ngSettings(),cards=visibleCards(n,family);
- const requested=(!action&&q.view==='auto'&&has(MODES_LIFE,q.mode))?q.mode:override,details=!config.runsInWidget&&!action&&!force&&!preview&&q.view!=='preview';
+ const legacyRefresh=!config.runsInWidget&&!action&&q.view==='preview'&&q.refresh==='1';
+ const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):legacyRefresh&&['medium','large','extraLarge'].includes(q.refreshFamily)?q.refreshFamily:'medium',n=ngSettings(),cards=visibleCards(n,family);
+ const requested=(!action&&(q.view==='auto'||legacyRefresh)&&has(MODES_LIFE,q.mode))?q.mode:override,details=!config.runsInWidget&&!action&&!force&&!preview&&q.view!=='preview';
  if(needsSchedule(requested,cards,details))await loadSchedule();
  let now=getNow(),me=requested==='auto'?lessonState(now,'9c',false):null;
  const gps=needsGPS(requested,now,me)?await lifeGPS(force||q.view==='auto'):null;
@@ -539,6 +561,7 @@ async function main(){
  const widget=renderLife(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,activity,family,override);
  // Auto still checks at the old cadence to avoid delaying mode transitions.
  widget.refreshAfterDate=new Date(Date.now()+(requested==='auto'?MIN:refreshDelay(mode,cards,n,Date.now())));
- if(config.runsInWidget||action||force)Script.setWidget(widget);else await widget.presentMedium();
+ if(legacyRefresh){if(family==='extraLarge'&&typeof widget.presentExtraLarge==='function')await widget.presentExtraLarge();else if(family==='large')await widget.presentLarge();else await widget.presentMedium();}
+ else if(config.runsInWidget||action||force)Script.setWidget(widget);else await widget.presentMedium();
 }
 await main();
