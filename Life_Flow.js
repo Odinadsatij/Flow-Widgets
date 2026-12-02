@@ -1,4 +1,4 @@
-// FLOW-PAYLOAD life 4.0.1
+// FLOW-PAYLOAD life 5.0.1
 // Life Flow v2.3.1 Sandbox wallet, Food Diary and Mode Switch — standalone Scriptable widget
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
@@ -130,7 +130,7 @@ function weatherIcon(code,day) { if(!Number.isFinite(code))return "thermometer";
 function temp(v) { return Number.isFinite(v)?`${v>=0?"+":""}${Math.round(v)}°`:"—"; }
 async function getWeather(force=false) { const file="school_lite_weather_v2.json", cache=readLocal(file), age=Date.now()-cache?.ts;
   if(!force&&Number.isFinite(cache?.data?.t)&&age>=0&&age<15*MIN)return {...cache.data,stale:false};
-  try { const req=new Request("https://api.open-meteo.com/v1/forecast?latitude="+encodeURIComponent(FLOW_PROFILE.weatherLat)+"&longitude="+encodeURIComponent(FLOW_PROFILE.weatherLon)+"&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=sunrise,sunset&forecast_days=2&timezone=Europe%2FRiga"); req.timeoutInterval=5; const response=await req.loadJSON(), x=response.current; if(!Number.isFinite(x?.temperature_2m))throw new Error("weather"); const data={t:x.temperature_2m,feels:x.apparent_temperature,code:x.weather_code,day:x.is_day,sun:list(response.daily?.time).map((date,i)=>({date,rise:response.daily.sunrise?.[i],set:response.daily.sunset?.[i]}))};saveLocal(file,{ts:Date.now(),data});return data; } catch (_) { return Number.isFinite(cache?.data?.t)&&age>=0&&age<180*MIN?{...cache.data,stale:true}:null; }
+  try { const req=new Request("https://api.open-meteo.com/v1/forecast?latitude="+encodeURIComponent(FLOW_PROFILE.weatherLat)+"&longitude="+encodeURIComponent(FLOW_PROFILE.weatherLon)+"&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=sunrise,sunset&forecast_days=2&timezone=Europe%2FRiga"); req.timeoutInterval=5; const response=await req.loadJSON(), x=response.current; if(!Number.isFinite(x?.temperature_2m))throw new Error("weather"); const data={t:x.temperature_2m,feels:x.apparent_temperature,code:Number.isFinite(x.weather_code)?x.weather_code:null,day:x.is_day,sun:list(response.daily?.time).map((date,i)=>({date,rise:response.daily.sunrise?.[i],set:response.daily.sunset?.[i]}))};saveLocal(file,{ts:Date.now(),data});return data; } catch (_) { return Number.isFinite(cache?.data?.t)&&age>=0&&age<180*MIN?{...cache.data,stale:true}:null; }
 }
 // Compact Liquid Glass UI: no nested, tall panels in the medium family.
 const C={white:'#F8FAFF',muted:'#DCE6F3',soft:'#BCCBDD',blue:'#A5D1FF',pink:'#FFB9DF',green:'#98F0C3',yellow:'#FFE1A0',orange:'#FFD08D',red:'#FF9BA5',panel:'#FFFFFF'};
@@ -156,11 +156,9 @@ function realDate(wall){let x=+wall;for(let i=0;i<4;i++){const delta=+wall-+getN
 function timer(p,at,now,size,color){if(at==null)return text(p,'—',size,color,'bold');const date=realDate(new Date(at));if(+date<=Date.now()||typeof p.addDate!=='function')return text(p,duration(minutes(now,at)),size,color,'bold');const d=p.addDate(date);d.applyTimerStyle();d.font=Font.boldSystemFont(size);d.textColor=new Color(color);d.lineLimit=1;d.minimumScaleFactor=.7;return d;}
 function dimensions(family){let sw=390;try{const s=Device.screenSize();sw=Math.min(s.width,s.height);}catch(_){}const sizes={320:292,360:310,375:329,390:338,393:338,402:344,414:360,428:364,430:364,440:376};const width=sizes[sw]|| (sw>=768?340:Math.min(338,Math.max(292,sw-54)));return {width:family==='small'?Math.floor((width-16)/2):width,big:family==='large'||family==='extraLarge'};}
 
-function classCard(parent,s,now,other,width,big){const accent=other?C.pink:C.blue;const p=panel(parent,width,big?10:7,accent);const h=row(p);text(h,other?('♥ 9B · '+FLOW_PROFILE.otherName):'9C · Ты',big?12:10,accent,'bold');h.addSpacer();if(s.current)text(h,`${s.current.n} урок`,big?11:9,C.muted);p.addSpacer(3);text(p,currentLabel(s),big?20:14,C.white,'bold');p.addSpacer(2);text(p,s.current?`${hm(s.current.start)}–${hm(s.current.end)} · ${room(s.current.room)||'—'}`:s.next?nextText(s,now):dayEnd(s,now),big?12:9,C.muted);p.addSpacer(4);if(s.current){progress(p,lessonFraction(s,now),accent,width-(big?20:14),big?5:3);p.addSpacer(3);}const h2=row(p);if(s.current||s.next){text(h2,s.current?'До звонка':'До урока',big?11:9,C.muted);h2.addSpacer(3);timer(h2,s.current?.end||s.next?.start,now,big?14:11,accent);}else text(h2,s.upcoming?nextText(s,now):'—',big?11:9,accent);}
-function classPair(w,me,other,now,inner,big){const r=row(w);const width=Math.floor((inner-6)/2);classCard(r,me,now,false,width,big);r.addSpacer(6);classCard(r,other,now,true,width,big);}
+
 function urgency(m){return m<=1?C.red:m<=5?C.yellow:m<=12?C.green:C.white;}
-function tramPair(w,tr,now,inner,big){const h=row(w);symbol(h,'tram.fill',big?15:11,C.green);h.addSpacer(4);text(h,`${tr.place.name} → ${tr.place.toward}`,big?13:10,C.muted,'medium');h.addSpacer();text(h,gpsLabel(tr.gps),big?10:8,tr.gps?C.green:C.muted);w.addSpacer(4);const r=row(w);const width=Math.floor((inner-6)/2);const entries=nextTrams(tr.place,now,tr.rows);const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));for(const [i,t] of entries.entries()){if(i)r.addSpacer(6);const p=panel(r,width,big?12:5,t.route==='7'?C.green:C.blue);const h=row(p);text(h,`№ ${t.route}`,big?15:11,t.route==='7'?C.green:C.blue,'bold');h.addSpacer();text(h,t.live?(tr.source==='cache'?'кэш':'live'):'план*',big?11:9,tr.source==='cache'?C.yellow:C.muted);p.addSpacer(2);const mins=t.at==null?Infinity:minutes(now,t.at),color=urgency(mins);const time=row(p);timer(time,t.at,now,big?32:19,color);p.addSpacer(2);const detail=row(p);text(detail,t.at==null?'Нет рейса':`${ymd(new Date(t.at))!==ymd(now)?'завтра ':''}${hm(new Date(t.at))}`,big?13:10,C.muted,'medium');detail.addSpacer();if(t.at!=null&&t.at===earliest)text(detail,'ближайший',big?10:8,C.green,'medium');p.addSpacer(2);progress(p,t.at==null?0:1-clamp(mins/20),color,width-(big?24:10),3);}}
-function footerSchool(w,me,now,inner,big){const r=row(w);const a=col(r);a.size=new Size(Math.floor(inner*.56),0);text(a,'Следующий урок',big?11:8,C.muted);text(a,nextText(me,now),big?13:10,C.blue,'bold');r.addSpacer(5);const b=col(r);text(b,me.last?`До конца · ${hm(me.last?.end||now)}`:'Сегодня нет уроков',big?11:8,C.muted);if(me.last&&me.last.end>now)timer(b,me.last.end,now,big?18:13,C.green);else text(b,'—',big?14:11,C.green,'bold');}
+
 
 function solarTime(value){return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)?Date.parse(value.replace(/Z$/, "")+"Z"):NaN;}
 function daylightBand(now,wx){
@@ -273,7 +271,7 @@ const ICONS_LIFE={morning:'sunrise.fill',school:'book.fill',travel:'tram.fill',h
 function lifeSettings(){const s=obj(readLocal(LIFE_FILE));try{if(Keychain.contains('life_flow_pc_token_v1'))s.pcToken=Keychain.get('life_flow_pc_token_v1');}catch(_){}return s;}
 function nearestLife(location){const n=nearestStop(location);if(!n)return null;return {...n,near:distanceToStop(location.latitude,location.longitude,PLACES[n.key])<=650&&!n.approx};}
 async function lifeGPS(force=false){const file='life_flow_zone_v1.json',cached=readLocal(file),age=Date.now()-cached?.ts,valid=cached&&has(PLACES,cached.key)&&age>=0&&age<5*MIN;if(!force&&valid&&age<60e3)return {...cached,source:'cache'};let t;try{Location.setAccuracyToHundredMeters();const p=await Promise.race([Location.current(),new Promise(r=>{t=Timer.schedule(4,false,()=>r(null));})]);const n=nearestLife(p);if(n){const data={...n,ts:Date.now()};saveLocal(file,data);return {...data,source:'gps'};}}catch(_){}finally{try{t?.invalidate();}catch(_){}}return valid?{...cached,source:'cache'}:null;}
-function lifeMode(now,me,gps,forced){if(has(MODES_LIFE,forced))return forced;const h=now.getUTCHours();if(me.kind==='now'||me.kind==='break')return 'school';if(h<5||h>=20)return 'evening';if(me.kind==='off')return 'weekend';if(me.kind==='before')return 'morning';if(me.kind==='after'){if(gps?.near&&gps.key==='malnavas')return 'travel';if(gps?.near&&gps.key==='krasta')return 'home';return h<16?'travel':'home';}return 'home';}
+
 function lifePlace(mode,gps){return mode==='morning'||mode==='travel'?(gps&&has(PLACES,gps.key)?PLACES[gps.key]:mode==='morning'?PLACES.krasta:PLACES.malnavas):null;}
 function validDate(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&ymd(d)===s;}
 function countdowns(now,s){const year=now.getUTCFullYear(),today=midnight(now);const newYear=new Date(Date.UTC(year+1,0,1));const rows=[{name:'Новый год',date:ymd(newYear)}];for(const o of BASE_OVERRIDES){if(o.off&&o.from>=ymd(now))rows.push({name:o.reason||'Каникулы',date:o.from});}if(validDate(s.eventDate))rows.push({name:clean(s.eventName)||'Важная дата',date:s.eventDate});return rows.filter(x=>validDate(x.date)&&x.date>=ymd(today)).map(x=>({...x,days:Math.round((new Date(x.date+'T00:00:00Z')-today)/DAY)})).sort((a,b)=>a.days-b.days);}
@@ -282,7 +280,7 @@ async function lifeEvents(now,s){if(!s.calendar)return {enabled:false,rows:[]};t
 function eventForTomorrow(now,events){const next=plusDays(midnight(now),1),day=ymd(next),start=+realDate(next);return events.rows.filter(e=>ymd(getNow(new Date(e.start)))===day||(+e.start<start&&+e.end>start));}
 function validPC(host){const m=String(host||'').trim().match(/^(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?::(\d{1,5}))?$/);return !!m&&m[1].split('.').every(x=>Number(x)<=255)&&(!m[2]||(Number(m[2])>0&&Number(m[2])<=65535));}
 const metric=v=>Number.isFinite(v)&&v>=0?Math.round(v):null;
-async function lifePC(s){if(!validPC(s.pcHost)||!s.pcToken)return {configured:false};try{const req=new Request('http://'+s.pcHost+(s.pcHost.includes(':')?'':':8765')+'/status');req.headers={'X-Life-Token':s.pcToken};req.timeoutInterval=6;const v=await req.loadJSON();if(!Number.isFinite(v.cpu)||!Number.isFinite(v.ram))throw Error('data');return {configured:true,ok:true,cpu:metric(v.cpu),ram:metric(v.ram),gpu:metric(v.gpu),gpuTemp:Number.isFinite(v.gpu_temp)?Math.round(v.gpu_temp):null,version:v.version||1,activity:obj(v.activity),rx:metric(v.rx_mbps),tx:metric(v.tx_mbps)};}catch(_){return {configured:true,ok:false};}}
+async function lifePC(s){if(!validPC(s.pcHost)||!s.pcToken)return {configured:false};try{const req=new Request('http://'+s.pcHost+(s.pcHost.includes(':')?'':':8765')+'/status');req.headers={'X-Life-Token':s.pcToken};req.timeoutInterval=6;const v=await req.loadJSON();if(!Number.isFinite(v.cpu)||!Number.isFinite(v.ram)||v.cpu<0||v.ram<0||v.cpu>100||v.ram>100)throw Error('data');return {configured:true,ok:true,cpu:Math.min(100,metric(v.cpu)),ram:Math.min(100,metric(v.ram)),gpu:metric(v.gpu),gpuTemp:Number.isFinite(v.gpu_temp)?Math.round(v.gpu_temp):null,version:v.version||1,activity:obj(v.activity),rx:metric(v.rx_mbps),tx:metric(v.tx_mbps)};}catch(_){return {configured:true,ok:false};}}
 function activeDuration(sec){if(!Number.isFinite(sec)||sec<0)return '';const m=Math.floor(sec/60);return m<1?'Меньше минуты':duration(m);}
 // Relationship counter uses local private profile.
 const LOVE_START=Date.parse(FLOW_PROFILE.loveStart);
@@ -309,7 +307,7 @@ const MODE_FILE='life_flow_mode_v1.json', FOOD_FILE='life_flow_food_v1.json', BA
 const MODE_ORDER=['auto','dashboard','morning','school','travel','home','evening','weekend','wallet','food','love','tasks','goals','focus','assistant','morningplan'];
 const modeLabel=k=>k==='auto'?'Автоматически':MODES_LIFE[k]||'Автоматически';
 function canonicalMode(v){return v==='music'?'home':v==='recap'?'tasks':v;}
-function selectedMode(param){const v=canonicalMode(readLocal(MODE_FILE)?.mode),p=canonicalMode(param);return MODE_ORDER.includes(v)?v:MODE_ORDER.includes(p)?p:'auto';}
+function selectedMode(param){const v=canonicalMode((readLocal(MODE_FILE)||readLocal('life_flow5_beta_mode_v1.json'))?.mode),p=canonicalMode(param);return MODE_ORDER.includes(v)?v:MODE_ORDER.includes(p)?p:'auto';}
 function persistMode(mode){if(!MODE_ORDER.includes(mode))return;const {fm,path}=localFile(MODE_FILE);fm.writeString(path,JSON.stringify({mode}));}
 function nextMode(mode){const i=MODE_ORDER.indexOf(mode);return MODE_ORDER[(i+1)%MODE_ORDER.length];}
 async function modeMenu(param){const a=new Alert();a.title='Режим Life Flow';a.message='Сейчас: '+modeLabel(selectedMode(param))+'. Авто возвращает переключение по времени и GPS.';for(const k of MODE_ORDER)a.addAction(modeLabel(k));a.addCancelAction('Отмена');const i=await a.presentSheet();if(i>=0&&i<MODE_ORDER.length)persistMode(MODE_ORDER[i]);}
@@ -359,12 +357,6 @@ async function sandboxMenu(){
  else if(i===2){Safari.open('https://flow-bank-bridge.onrender.com/sandbox/connect');}
  else if(i===3){sbRemove(SB_TOKEN);sbRemove(SB_CACHE);await notice('Sandbox отключён','Ручной баланс Luminor сохранён.');}
 }
-function sandboxCard(w,family,inner,big){
- const small=family==='small',b=sandboxView,p=lifeCard(w,inner,'FLOW BANK · TEST','creditcard.fill',C.green);
- text(p,Number.isFinite(b?.amount)?eur(b.amount):'Нет данных',small?19:big?34:27,C.white,'bold');p.addSpacer(2);
- text(p,b?.ok?'Sandbox · '+bankStamp(b):Number.isFinite(b?.amount)?'Кэш · '+bankStamp(b):'Тестовый счёт',small?8:10,C.muted);
- w.addSpacer(5);text(w,b?.ok?'Виртуальные деньги · не Luminor':b?.error||'Нажми для настройки Sandbox',small?8:10,b?.ok?C.green:C.yellow);
-}
 
 async function bankMenu(){const b=bankRecord(),a=new Alert();a.title='Luminor';a.message='Ручной баланс. Не подключён к банку. Сумма видна в режиме «Мои деньги», если разрешено. Хранится в Keychain; не вводи банковские пароли, PIN или Smart-ID.';a.addAction('Ввести / обновить баланс');a.addAction(b?.visible?'Скрыть сумму':'Показать сумму');a.addAction('Открыть интернет-банк');a.addDestructiveAction('Удалить баланс');a.addAction('Flow Bank · Sandbox');a.addCancelAction('Закрыть');const i=await a.presentSheet();
  if(i===0){const x=new Alert();x.title='Последний известный баланс';x.message='Проверь сумму в Luminor и введи её в евро. На экране телефона она может быть видна окружающим.';x.addTextField('EUR',b?String(b.amount):'');x.addAction('Сохранить');x.addCancelAction('Отмена');if(await x.presentAlert()!==0)return;const amount=parseBalance(x.textFieldValue(0));if(amount===null){await notice('Неверная сумма','Пример: 45,90');return;}Keychain.set(BANK_KEY,JSON.stringify({amount,ts:Date.now(),visible:b?.visible??false}));}
@@ -385,12 +377,7 @@ async function foodAdd(camera){let image;try{image=camera?await Photos.fromCamer
 async function foodHistory(){const rows=foodRows().slice(0,30),a=new Alert();a.title='Последние записи';if(!rows.length){await notice('Фотодневник пуст','Добавь фотографию еды.');return;}for(const x of rows)a.addAction(dateText(getNow(new Date(x.ts)))+' · '+x.name);a.addCancelAction('Назад');const i=await a.presentSheet();if(i<0||i>=rows.length)return;const x=rows[i],f=foodPhoto(x.id),b=new Alert();b.title=x.name;b.message=x.note||'Без заметки';b.addAction('Открыть фото');b.addDestructiveAction('Удалить запись');b.addCancelAction('Закрыть');const j=await b.presentSheet();if(j===0&&f.fm.fileExists(f.path))await QuickLook.present(f.fm.readImage(f.path));else if(j===1){saveFood(foodRows().filter(y=>y.id!==x.id));if(f.fm.fileExists(f.path))f.fm.remove(f.path);}}
 async function foodMenu(){const a=new Alert();a.title='Фотодневник еды';a.message='Сохраняй блюда, состав и заметки о порции. По фото нельзя точно определить энергетическую ценность.';a.addAction('Сфотографировать');a.addAction('Выбрать фото');a.addAction('История');a.addCancelAction('Закрыть');const i=await a.presentSheet();if(i===0||i===1)await foodAdd(i===0);else if(i===2)await foodHistory();}
 function modeButton(p,family){return lifeControl(p,family,'life.mode.next','Сменить режим','arrow.left.arrow.right',{view:'modes'});}
-function personalCard(w,mode,now,family,inner,big){const small=family==='small';if(mode==='wallet'){if(validSandboxToken(sbKey(SB_TOKEN))){sandboxCard(w,family,inner,big);return;}const b=bankRecord(),p=lifeCard(w,inner,'LUMINOR','creditcard.fill',C.green);text(p,b?(b.visible?eur(b.amount):'•••• €'):'Нет данных',small?19:big?34:27,C.white,'bold');p.addSpacer(2);text(p,b?'Вручную · '+bankStamp(b):'Введи баланс в меню',small?8:10,C.muted);w.addSpacer(5);text(w,b&&!b.visible?'Сумма скрыта · нажми для настроек':'Ручной баланс · не банковская синхронизация',small?8:10,C.muted);}
- else{const entries=todayFood(now),last=entries[0],p=lifeCard(w,inner,'ФОТОДНЕВНИК','fork.knife',C.orange);if(last){const r=row(p);const f=foodPhoto(last.id);if(!small&&f.fm.fileExists(f.path)){try{const im=r.addImage(f.fm.readImage(f.path));im.imageSize=new Size(46,46);im.cornerRadius=9;r.addSpacer(6);}catch(_){}}const a=col(r);text(a,last.name,small?12:16,C.white,'bold');text(a,hm(getNow(new Date(last.ts)))+' · '+entries.length+' записей',9,C.muted);}else{text(p,'Добавить фото',small?14:21,C.white,'bold');text(p,'Камера или галерея',10,C.muted);}w.addSpacer(4);text(w,'Нажми для записи блюда',10,C.muted);}
-}
 
-
-/* Next Gen: all preferences and personal records stay on the device. */
 const NG_FILE='life_flow_nextgen_v1.json';
 const NG_MODES=['dashboard','love','tasks','goals','focus','assistant','morningplan'];
 const NG_CARDS=['pc','love','tasks','goals','tomorrow','focus','assistant','battery','music','morningplan'];
@@ -549,13 +536,13 @@ let colorStyle={accent:'#A5D1FF',glass:true,glow:true,rings:true,charts:true};
 
 // An opaque backgroundGradient is painted above backgroundImage in Scriptable.
 // Choose exactly one background. Cache I/O failures must not suppress drawing.
-function ngBackground(w,now,wx,family,mode){
- const n=ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,n.theme||'color');
+function ngBackground(w,now,wx,family,mode,sample=false){
+ const n=sample?{...ngSettings(),wallpaper:false,decor:true,scene:'cinema',motion:false}:ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,n.theme||'color');
  colorStyle={accent:p[2],glass:n.glass!==false,glow:n.glow!==false,rings:n.rings!==false,charts:n.charts!==false,compact:n.density==='compact',scene:n.scene==='minimal'?'minimal':'cinema'};
- const frame=motionFrame(now,n),size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['cinema401',mode,p,daylightBand(now,wx),weatherType(wx),n.decor!==false,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
+ const frame=motionFrame(now,n),size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['cinema501',mode,p,daylightBand(now,wx),weatherType(wx),n.decor!==false,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
  let img=null,meta=null,picture=null,source='scene';
- try{
-  img=localFile('life_color_art_'+size+'.png');meta=localFile('life_color_art_'+size+'.json');
+ if(!sample)try{
+  img=localFile('life5_art_'+size+'.png');meta=localFile('life5_art_'+size+'.json');
   if(meta.fm.fileExists(meta.path)&&meta.fm.readString(meta.path)===key&&img.fm.fileExists(img.path)){
    picture=img.fm.readImage(img.path);
    if(picture&&picture.size&&picture.size.width>0&&picture.size.height>0){w.backgroundImage=picture;return {source:'cache',weather:weatherType(wx)};}
@@ -597,7 +584,7 @@ function liveSceneHTML(now,wx,p,animated=true){
  if(night&&!cloudy&&p[3]==='waves')parts.push('<path class="fog" d="M0 80 Q150 15 300 88 T600 55" fill="none" stroke="#80E7C4" stroke-width="18" opacity=".15"/><path class="fog" d="M0 110 Q150 60 300 120 T600 90" fill="none" stroke="#A5B6FF" stroke-width="9" opacity=".13"/>');
  if(p[3]==='heart')parts.push('<path class="celestial" d="M480 254 C440 221 431 201 450 188 Q469 174 480 195 Q495 174 514 188 C536 207 513 231 480 254Z" fill="'+palette[2]+'" opacity=".32"/>');
  const style=animated?'':'*{animation:none!important}';
- return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{margin:0;background:#101725;color:white;font:16px -apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:24px;box-sizing:border-box} .scene{width:100%;max-width:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 12px 36px #0005}svg{display:block;width:100%;height:auto}.copy{position:absolute;inset:20px;pointer-events:none}.tag{font-size:12px;letter-spacing:2px;color:'+palette[2]+'}h1{font-size:36px;margin:12px 0 3px}p{color:#d2dae8;font-size:13px;line-height:1.55}.cloud{animation:drift 35s linear infinite}.rain{animation:fall 1s linear infinite}.snow{animation:snowfall 8s linear infinite}.star{animation:twinkle 6s ease-in-out infinite}.celestial{animation:float 20s ease-in-out infinite}.fog{animation:mist 17s ease-in-out infinite}@keyframes drift{from{transform:translateX(-720px)}to{transform:translateX(720px)}}@keyframes fall{from{transform:translate(12px,-20px)}to{transform:translate(-80px,390px)}}@keyframes snowfall{from{transform:translate(0,-10px)}to{transform:translate(30px,390px)}}@keyframes twinkle{0%,100%{opacity:.16}50%{opacity:.7}}@keyframes float{0%,100%{transform:translate(-6px,0)}50%{transform:translate(10px,-7px)}}@keyframes mist{0%,100%{transform:translateX(-20px)}50%{transform:translateX(20px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}'+style+'</style></head><body><div class="scene"><svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+palette[0]+'"/><stop offset="100%" stop-color="'+palette[1]+'"/></linearGradient></defs><rect width="600" height="360" fill="url(#sky)"/>'+parts.join('')+'<path d="M0 310 L110 276 L228 319 L365 269 L490 313 L600 289 V360 H0Z" fill="#101A30" opacity=".5"/><path d="M0 337 L125 314 L245 344 L380 311 L600 335 V360 H0Z" fill="#080F1E" opacity=".55"/></svg><div class="copy"><div class="tag">FLOW 4.0 · LIVE</div><h1>'+hm(now)+'</h1><p>'+label+' · '+(Number.isFinite(wx?.t)?temp(wx.t):'—')+'</p></div></div><p>Плавная анимация в предпросмотре. На домашнем экране кадры меняются только при обновлении виджета.</p></body></html>';
+ return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{margin:0;background:#101725;color:white;font:16px -apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:24px;box-sizing:border-box} .scene{width:100%;max-width:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 12px 36px #0005}svg{display:block;width:100%;height:auto}.copy{position:absolute;inset:20px;pointer-events:none}.tag{font-size:12px;letter-spacing:2px;color:'+palette[2]+'}h1{font-size:36px;margin:12px 0 3px}p{color:#d2dae8;font-size:13px;line-height:1.55}.cloud{animation:drift 35s linear infinite}.rain{animation:fall 1s linear infinite}.snow{animation:snowfall 8s linear infinite}.star{animation:twinkle 6s ease-in-out infinite}.celestial{animation:float 20s ease-in-out infinite}.fog{animation:mist 17s ease-in-out infinite}@keyframes drift{from{transform:translateX(-720px)}to{transform:translateX(720px)}}@keyframes fall{from{transform:translate(12px,-20px)}to{transform:translate(-80px,390px)}}@keyframes snowfall{from{transform:translate(0,-10px)}to{transform:translate(30px,390px)}}@keyframes twinkle{0%,100%{opacity:.16}50%{opacity:.7}}@keyframes float{0%,100%{transform:translate(-6px,0)}50%{transform:translate(10px,-7px)}}@keyframes mist{0%,100%{transform:translateX(-20px)}50%{transform:translateX(20px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}'+style+'</style></head><body><div class="scene"><svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+palette[0]+'"/><stop offset="100%" stop-color="'+palette[1]+'"/></linearGradient></defs><rect width="600" height="360" fill="url(#sky)"/>'+parts.join('')+'<path d="M0 310 L110 276 L228 319 L365 269 L490 313 L600 289 V360 H0Z" fill="#101A30" opacity=".5"/><path d="M0 337 L125 314 L245 344 L380 311 L600 335 V360 H0Z" fill="#080F1E" opacity=".55"/></svg><div class="copy"><div class="tag">FLOW 5 · LIVE</div><h1>'+hm(now)+'</h1><p>'+label+' · '+(Number.isFinite(wx?.t)?temp(wx.t):'—')+'</p></div></div><p>Плавная анимация в предпросмотре. На домашнем экране кадры меняются только при обновлении виджета.</p></body></html>';
 }
 async function liveBackgroundPreview(){
  const now=getNow(),wx=await getWeather(false),n=ngSettings(),mode=selectedMode(''),p=dynamicPalette(colorPalette(n,mode==='auto'?'dashboard':mode,now),now,wx,n.theme||'color');
@@ -605,9 +592,9 @@ async function liveBackgroundPreview(){
 }
 
 
-async function visualSettings(){const n=ngSettings(),i=await ngChoose('Flow 4.0 · Visual Studio','Выбери насыщенность фона и плотность карточек.',['Кино · насыщенный фон','Minimal · спокойный фон','Комфорт · стандартные карточки','Compact · компактные карточки']);if(i===0)ngSave({scene:'cinema'});else if(i===1)ngSave({scene:'minimal'});else if(i===2)ngSave({density:'comfort'});else if(i===3)ngSave({density:'compact'});}
+async function visualSettings(){const n=ngSettings(),i=await ngChoose('Flow 5 · Visual Studio','Выбери насыщенность фона и плотность карточек.',['Кино · насыщенный фон','Minimal · спокойный фон','Комфорт · стандартные карточки','Compact · компактные карточки']);if(i===0)ngSave({scene:'cinema'});else if(i===1)ngSave({scene:'minimal'});else if(i===2)ngSave({density:'comfort'});else if(i===3)ngSave({density:'compact'});}
 
-async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Flow 4.0 · Visual Studio','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты','Живой предпросмотр','Стиль интерфейса']);if(i<0)return;
+async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Flow 5 · Visual Studio','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты','Живой предпросмотр','Стиль интерфейса']);if(i<0)return;
  if(i===0){const k=await ngChoose('Темы','Каждая тема сохраняется локально.',COLOR_KEYS.map(x=>COLOR_NAMES[x]));if(k>=0){if(COLOR_KEYS[k]==='custom'){await colorStudio();}else ngSave({theme:COLOR_KEYS[k]});}}
  else if(i===1)await colorStudio();else if(i===2)await colorWallpaperMenu();else if(i===4)await liveBackgroundPreview();else if(i===5)await visualSettings();else if(i===3){const keys=['glass','glow','decor','rings','charts','motion'],names=['Цветное стекло','Мягкое свечение','Декор / погода','Кольца прогресса','Мини-графики ПК','Движение фона'],j=await ngChoose('Эффекты','Можно отключить отдельные эффекты для экономии ресурсов.',keys.map((k,x)=>(n[k]!==false?'✓ ':'○ ')+names[x]));if(j>=0)ngSave({[keys[j]]:n[keys[j]]===false});}}}
 async function colorStudio(){const n=ngSettings(),p=colorPalette(n,'dashboard',getNow()),v=await ngInput('Color Studio','HEX-цвета. Яркие фоны автоматически затемняются для читаемости.',[['Верхний цвет',p[0]],['Нижний цвет',p[1]],['Акцент',p[2]]]);if(!v)return;const colors=v.map(colorHex);if(colors.some(x=>!x)){await notice('Некорректный цвет','Пример: #FF69B4');return;}ngSave({theme:'custom',customColors:colors});}
@@ -634,14 +621,7 @@ if(k==='music')return {title:'MUSIC FLOW',icon:'music.note',color:C.pink,...ngMu
 if(k==='morningplan')return {title:'УМНОЕ УТРО',icon:'sunrise.fill',color:C.yellow,...ngMorning(now,n,wx),to:'morningplan'};
 return {title:'LIFE ASSISTANT',icon:'sparkles',color:C.blue,...ngTip(now,n,wx),to:'assistant'};
 }
-function ngTile(parent,width,d,big,links=true){const p=lifeCard(parent,width,d.title,d.icon,d.color);if(links)p.url=actionURL({view:'auto',mode:d.to});const r=row(p),a=col(r),value=text(a,d.name,big?20:15,C.white,'bold');value.minimumScaleFactor=.65;
- if(Number.isFinite(d.fraction)&&colorStyle.rings&&width>=98){r.addSpacer();addRing(r,d.fraction,d.color,big?34:27);}
- else if(Number.isFinite(d.fraction)){a.addSpacer(2);progress(a,clamp(d.fraction),d.color,Math.max(20,width-14),3);}
- p.addSpacer(2);const sub=text(p,d.sub||'',10,C.muted);sub.minimumScaleFactor=.75;if(d.to==='home'&&d.title==='МОЙ ПК'&&!colorStyle.compact&&big)pcChart(p,width-14);return p;}
-function ngRender(w,mode,now,family,inner,big,wx,pc){const n=ngSettings(),small=family==='small';if(mode==='dashboard'){const ks=visibleCards(n,family),width=small?inner:Math.floor((inner-6)/2);for(let i=0;i<ks.length;i+=small?1:2){const r=row(w);ngTile(r,width,ngData(ks[i],now,n,wx,pc),big,!small);if(!small&&ks[i+1]){r.addSpacer(6);ngTile(r,width,ngData(ks[i+1],now,n,wx,pc),big,true);}else r.addSpacer();if(i+2<ks.length)w.addSpacer(6);}return;}
-const key=mode==='morningplan'?'morningplan':mode,d=ngData(key,now,n,wx,pc);
-if(mode==='love'){d.sub=loveElapsed(now).sub;const f=localFile('life_flow_love_photo_v1.jpg');if(!small&&f.fm.fileExists(f.path)){const r=row(w);try{const im=r.addImage(f.fm.readImage(f.path));im.imageSize=new Size(52,52);im.cornerRadius=10;r.addSpacer(6);}catch(_){}ngTile(r,inner-60,d,big,false);}else ngTile(w,inner,d,big,false);if(n.loveNote&&!small){w.addSpacer(4);text(w,n.loveNote,10,C.pink);}return;}
-ngTile(w,inner,d,big,false);if(!small){w.addSpacer(4);if(mode==='tasks'){for(const x of ngTaskStats(n,now).open.slice(0,big?4:1))text(w,'○ '+x.name,10,C.muted);}else if(mode==='goals'){const g=ngGoal(n);if(g)text(w,eur(g.saved/100)+' / '+eur(g.target/100)+' · вручную',10,C.muted);}else if(mode==='assistant')text(w,'Локальные подсказки · без AI API',9,C.muted);else if(mode==='morningplan')text(w,'Плановое время · настрой дорогу',9,C.muted);else text(w,'Нажми для подробностей',9,C.muted);}}
+
 async function ngDetail(mode,now,settings){if(mode==='love')return await ngLove();if(mode==='tasks')return await ngTasks();if(mode==='goals')return await ngGoals();if(mode==='focus')return await ngFocusMenu();if(mode==='morningplan')return await ngMorningMenu(now,await getWeather(false));if(mode==='assistant'){const d=ngTip(now,ngSettings(),await getWeather(false));return await notice('Life Assistant',d.name+'\n'+d.sub+'\nЛокальные правила, не генеративный ИИ.');}
 return await ngControl();}
 
@@ -650,21 +630,8 @@ async function lifeDiagnostics(){
  await loadSchedule();const now=getNow(),settings=lifeSettings(),n=ngSettings(),mode=selectedMode('');
  const [wx,pc]=await Promise.all([getWeather(true),lifePC(settings)]);
  const testWidget=new ListWidget(),background=ngBackground(testWidget,now,wx,'medium',mode==='auto'?'dashboard':mode);
- await notice('Диагностика Life Flow',['Версия: 4.0.1','Фон: '+({scene:'изображение',cache:'изображение из кэша',photo:'фотография',gradient:'резервный градиент (ошибка)'})[background.source],'Погодный эффект: '+weatherLabel(wx),'Декор: '+(n.decor!==false?'включён':'выключен'),'Режим: '+modeLabel(mode),'Погода: '+(wx?(wx.stale?'кэш':'доступна'):'нет связи'),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Карточки: '+ngCards(n).length,'Sandbox: '+(validSandboxToken(sbKey(SB_TOKEN))?'настроен (тестовый)':'не настроен'),'Обновление на экране зависит от iOS.'].join('\n'));
+ await notice('Диагностика Life Flow',['Версия: 5.0.1','Фон: '+({scene:'изображение',cache:'изображение из кэша',photo:'фотография',gradient:'резервный градиент (ошибка)'})[background.source],'Погодный эффект: '+weatherLabel(wx),'Декор: '+(n.decor!==false?'включён':'выключен'),'Режим: '+modeLabel(mode),'Погода: '+(wx?(wx.stale?'кэш':'доступна'):'нет связи'),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Карточки: '+ngCards(n).length,'Sandbox: '+(validSandboxToken(sbKey(SB_TOKEN))?'настроен (тестовый)':'не настроен'),'Обновление на экране зависит от iOS.'].join('\n'));
 }
-async function lifePreview(){
- const choice=await ngChoose('Предпросмотр панели','Выбери размер.',['Малый','Средний','Большой']);if(choice<0)return;
- const family=['small','medium','large'][choice],now=getNow(),settings=lifeSettings(),cards=visibleCards(ngSettings(),family);await loadSchedule();
- const [wx,pc]=await Promise.all([getWeather(false),needsPC('dashboard',cards)?lifePC(settings):Promise.resolve({})]);
- if(pc.ok)rememberPC(pc);const widget=renderLife(now,'dashboard',wx,null,settings,{rows:[]},pc,null,family,'dashboard');
- if(family==='small')await widget.presentSmall();else if(family==='large')await widget.presentLarge();else await widget.presentMedium();
-}
-
-async function ngControl(){
- const items=[['Выбрать режим',()=>modeMenu('')],['Конструктор виджета',ngBuilder],['Темы и фон',ngTheme],['Love Flow',ngLove],['Задачи',ngTasks],['Копилка',ngGoals],['Focus Flow',ngFocusMenu],['Умное утро',async()=>{await loadSchedule();await ngMorningMenu(getNow(),await getWeather(false));}],['Life Assistant',async()=>{await loadSchedule();await ngDetail('assistant',getNow(),lifeSettings());}],['Предпросмотр панели',lifePreview],['Диагностика',lifeDiagnostics]];
- for(let j=0;j<20;j++){const i=await ngChoose('Life Flow 4.0.1 · Control Center','Локальные настройки.',items.map(x=>x[0]));if(i<0||i>=items.length)return;await items[i][1]();}
-}
-
 
 // A widget action runs main with force=true, bypassing normal data cache TTLs.
 
@@ -696,68 +663,217 @@ function lifeDataStatus(mode,wx,tr,events,pc,bank,cards=[]){
 
 function weatherLabel(wx){return ({clear:'Ясно',clouds:'Облачно',rain:'Дождь',snow:'Снег',fog:'Туман',storm:'Гроза',unknown:'Нет погоды'})[weatherType(wx)];}
 function statusChip(parent,label,color,small=false){const b=row(parent);b.cornerRadius=6;b.backgroundColor=new Color(color,.14);b.borderColor=new Color(color,.22);b.borderWidth=.5;b.setPadding(2,5,2,5);const v=text(b,label,small?7:8,color,'bold');v.minimumScaleFactor=.8;return b;}
-function visualStatus(mode,info,wx){if(info.warnings.length)return {label:wx?.stale?'CACHE':'CHECK',color:C.yellow};if(mode==='focus')return {label:'FOCUS',color:C.orange};if(mode==='wallet')return {label:'MONEY',color:C.green};return {label:'FLOW',color:colorStyle.accent};}
-function lifeHeader(w,mode,now,wx,family,big,info={warnings:[],color:C.muted}){
- const small=family==='small',top=row(w),brand=col(top),stampColor=info.warnings.length?C.yellow:C.muted;
- text(brand,'LIFE FLOW',small?11:big?17:13,colorStyle.accent,'bold');
- const stamp=text(brand,'Обн. '+hm(now)+(info.warnings.length?' · !':''),small?8:9,stampColor);stamp.minimumScaleFactor=.8;
- top.addSpacer();if(lifeRefreshButton(top,family,mode))top.addSpacer(4);modeButton(top,family);
- w.addSpacer(small?2:3);
- const status=row(w);symbol(status,ICONS_LIFE[mode],small?10:12,colorStyle.accent);status.addSpacer(3);
- const caption=text(status,small?(SHORT_MODES[mode]||mode):MODES_LIFE[mode],small?10:big?14:11,C.white,'medium');caption.minimumScaleFactor=.72;
- status.addSpacer();
- if(!small){const chip=visualStatus(mode,info,wx);statusChip(status,chip.label,chip.color);status.addSpacer(5);}
- if(wx){if(!small){symbol(status,weatherIcon(wx.code,wx.day),big?16:13,C.yellow);status.addSpacer(3);}text(status,temp(wx.t)+(wx.stale?'*':''),small?14:big?23:18,C.white,'bold');}
- else text(status,'—°',small?12:15,C.muted,'bold');
-}
-function batteryColor(b){return b?.charging?C.green:b&&b.level<=20?C.red:b&&b.level<=40?C.yellow:C.green;}
-function weatherRibbon(w,wx,now){if(!wx||colorStyle.compact)return;const h=row(w);symbol(h,weatherIcon(wx.code,wx.day),11,colorStyle.accent);h.addSpacer(3);text(h,weatherLabel(wx),9,C.muted);h.addSpacer();if(Number.isFinite(wx.feels))text(h,'Ощущ. '+temp(wx.feels),9,C.muted);const solar=list(wx.sun).find(x=>x?.date===ymd(now)),set=solarTime(solar?.set),rise=solarTime(solar?.rise);if(Number.isFinite(set)&&Number.isFinite(rise)){h.addSpacer(5);text(h,+now<rise?'↑ '+hm(new Date(rise)):+now<set?'↓ '+hm(new Date(set)):'Ночь',9,C.muted);}}
 
-function lifeCard(p,width,title,icon,accent){const c=panel(p,width,7,accent),h=row(c),mark=row(h);mark.size=new Size(17,17);mark.cornerRadius=6;mark.backgroundColor=new Color(accent,.18);mark.addSpacer(3);symbol(mark,icon,11,accent);mark.addSpacer(3);h.addSpacer(4);text(h,title,9,accent,'bold');c.addSpacer(colorStyle.compact?2:4);return c;}
-function lifeHome(w,inner,pc,activity,big){const r=row(w),width=Math.floor((inner-6)/2),p=lifeCard(r,width,'МОЙ ПК','desktopcomputer',C.blue);if(pc.ok){const top=row(p),a=col(top),tone=metricColor(pc.cpu);text(a,`CPU ${pc.cpu}%`,big?20:14,C.white,'bold');if(colorStyle.rings&&width>=100){top.addSpacer();addRing(top,pc.cpu/100,tone,big?36:27);}else progress(a,pc.cpu/100,tone,width-14,3);text(p,`RAM ${pc.ram}%${pc.gpuTemp!=null?' · GPU '+pc.gpuTemp+'°':''}`,10,C.muted);if(colorStyle.charts&&!colorStyle.compact){p.addSpacer(2);pcChart(p,width-14);}}else{text(p,pc.configured?'Нет связи':'Не подключён',13,C.white,'bold');text(p,'Настройки ПК',9,C.muted);}r.addSpacer(6);const g=lifeCard(r,width,activity.title,activity.icon,activity.color);const name=text(g,activity.name,big?19:15,C.white,'bold');name.lineLimit=2;g.addSpacer(2);text(g,activity.sub,10,C.muted);w.addSpacer(6);const h=row(w),b=phoneBattery();symbol(h,b?.charging?'battery.100.bolt':'battery.75percent',15,C.green);h.addSpacer(4);text(h,b?`iPhone ${b.level}%${b.charging?' · зарядка':''}`:'iPhone · заряд неизвестен',11,batteryColor(b),'bold');h.addSpacer();text(h,'Подробнее ›',9,C.muted);}
-function lifePlans(w,inner,mode,now,settings,events,big){const tomorrow=firstTomorrow(now),r=row(w),width=Math.floor((inner-6)/2),a=lifeCard(r,width,mode==='evening'?'ЗАВТРА':'СОБЫТИЯ',mode==='evening'?'book.fill':'calendar',C.blue);if(mode==='evening'){text(a,tomorrow?hm(tomorrow.start):'Нет уроков',big?22:16,C.white,'bold');text(a,tomorrow?subject(tomorrow.subj):'Можно отдохнуть',10,C.muted);}else{const ev=events.rows[0];text(a,ev?dateText(getNow(new Date(ev.start))):events.enabled?'Нет событий':'Календарь выключен',13,C.white,'bold');text(a,ev?ev.title:events.error?'Нет доступа':events.enabled?'На ближайшие дни':'Можно подключить',9,C.muted);}r.addSpacer(6);const b=lifeCard(r,width,'ОТСЧЁТ','hourglass',C.pink),next=countdowns(now,settings)[0];text(b,next?(next.days===0?'Сегодня':`${next.days} дн.`):'—',big?22:17,C.white,'bold');text(b,next?.name||'Добавь дату',10,C.muted);w.addSpacer(6);const ev=mode==='evening'?eventForTomorrow(now,events)[0]:events.rows[1];text(w,ev?`${ev.allDay?'Весь день':hm(getNow(new Date(ev.start)))} · ${ev.title}`:events.error?'Календарь: нет доступа':events.enabled?'Нет дополнительных событий':'Календарь можно включить в настройках',10,C.muted);}
-function lifeTravelFooter(w,me,other,now,big){const a=row(w);text(a,'9C',10,C.blue,'bold');a.addSpacer(4);text(a,me.current?currentLabel(me):nextText(me,now),10,C.white);if(me.last){a.addSpacer();text(a,'Конец '+hm(me.last.end),9,C.muted);}const b=row(w);text(b,'♥ 9B',10,C.pink,'bold');b.addSpacer(4);text(b,other.current?currentLabel(other):nextText(other,now),10,C.white);}
-function renderLife(now,mode,wx,tr,settings,events,pc,activity,family,override=''){const w=new ListWidget(),{width,big}=dimensions(family),pad=big?14:family==='small'?6:8,inner=width-2*pad;w.setPadding(pad,pad,pad,pad);w.spacing=0;w.url=actionURL({view:'auto',...(has(MODES_LIFE,override)?{mode:override}:{})});if(family.startsWith('accessory')){text(w,`Life · ${MODES_LIFE[mode]} · ${wx?temp(wx.t):'—°'}`,11,C.white,'bold');return w;}const bg=ngBackground(w,now,wx,family,mode);const info=lifeDataStatus(mode,wx,tr,events,pc,sandboxView,visibleCards(ngSettings(),family));if(bg.source==='gradient'){info.warnings.unshift('Ошибка фоновой графики');info.color=C.yellow;}lifeHeader(w,mode,now,wx,family,big,info);w.addSpacer(big?8:4);if(NG_MODES.includes(mode)){ngRender(w,mode,now,family,inner,big,wx,pc);w.addSpacer();return w;}if(mode==='wallet'||mode==='food'){personalCard(w,mode,now,family,inner,big);w.addSpacer();return w;}const needsLessons=!!tr||mode==='school',me=needsLessons?lessonState(now,'9c'):null,other=needsLessons?lessonState(now,'9b'):null;if(family==='small'){if(tr){for(const t of nextTrams(tr.place,now,tr.rows)){const r=row(w);text(r,'№'+t.route,11,C.blue,'bold');r.addSpacer(3);timer(r,t.at,now,15,urgency(t.at==null?Infinity:minutes(now,t.at)));}text(w,tr.place.short+' → '+tr.place.toward,8,C.muted);}else if(mode==='school'){text(w,'9C · '+currentLabel(me),12,C.blue,'bold');text(w,'9B · '+currentLabel(other),11,C.pink);text(w,nextText(me,now),9,C.muted);}else if(mode==='home'){const b=phoneBattery();text(w,b?`iPhone ${b.level}%`:'iPhone',15,C.green,'bold');text(w,pc.ok?`CPU ${pc.cpu}% · RAM ${pc.ram}%`:'ПК: '+(pc.configured?'нет связи':'настройки'),9,C.muted);if(!pc.ok)text(w,activity.title,9,C.pink,'medium');text(w,activity.name,11,activity.color,'bold');text(w,activity.sub,9,C.muted);}else{const t=countdowns(now,settings)[0];text(w,t?`${t.days} дн. · ${t.name}`:'Нет дат',12,C.pink,'bold');const l=firstTomorrow(now);text(w,l?`Завтра ${hm(l.start)}`:'Завтра нет уроков',9,C.muted);}w.addSpacer();}else if(tr){tramPair(w,tr,now,inner,big);w.addSpacer(5);lifeTravelFooter(w,me,other,now,big);}else if(mode==='school'){classPair(w,me,other,now,inner,big);w.addSpacer(6);footerSchool(w,me,now,inner,big);}else if(mode==='home'){lifeHome(w,inner,pc,activity,big);}else lifePlans(w,inner,mode,now,settings,events,big);w.addSpacer();if(big){weatherRibbon(w,wx,now);if(info.warnings.length){w.addSpacer(3);text(w,info.warnings[0],9,info.color);}}return w;}
+
+function batteryColor(b){return b?.charging?C.green:b&&b.level<=20?C.red:b&&b.level<=40?C.yellow:C.green;}
+
 async function lifeSetup(){const s=lifeSettings(),a=new Alert();a.title='Life Flow · настройки';a.message='ПК: локальный IP и токен из PC Bridge v2. Важная дата — необязательно, ГГГГ-ММ-ДД.';a.addTextField('IP ПК (с портом при необходимости)',s.pcHost||'');a.addSecureTextField('Токен ПК',s.pcToken||'');a.addTextField('Название события',s.eventName||'');a.addTextField('Дата события',s.eventDate||'');a.addAction('Сохранить');a.addCancelAction('Отмена');if(await a.presentAlert()!==0)return;const host=clean(a.textFieldValue(0)),token=clean(a.textFieldValue(1)),eventDate=clean(a.textFieldValue(3));if((host&&!validPC(host))||(host&&!token)||(eventDate&&!validDate(eventDate))){const e=new Alert();e.title='Проверь поля';e.message='Нужны локальный IPv4, токен и корректная дата.';e.addAction('OK');await e.presentAlert();return;}try{if(token)Keychain.set('life_flow_pc_token_v1',token);else if(Keychain.contains('life_flow_pc_token_v1'))Keychain.remove('life_flow_pc_token_v1');}catch(_){const e=new Alert();e.title='Не удалось сохранить токен';e.addAction('OK');await e.presentAlert();return;}delete s.pcToken;delete s.rustId;saveLocal(LIFE_FILE,{...s,pcHost:host,eventName:clean(a.textFieldValue(2)),eventDate});}
 async function calendarSetup(){const s=lifeSettings(),a=new Alert();a.title='Календарь iPhone';a.message='Life Flow читает названия и время событий локально, только после разрешения. Ничего не меняет.';a.addAction(s.calendar?'Выключить':'Включить');a.addCancelAction('Отмена');if(await a.presentAlert()!==0)return;const next={...s,calendar:!s.calendar};if(next.calendar)await lifeEvents(getNow(),next);delete next.pcToken;saveLocal(LIFE_FILE,next);}
 async function lifeDetail(mode,now,gps,settings){if(NG_MODES.includes(mode)){await ngDetail(mode,now,settings);return;}if(mode==='wallet'){await bankMenu();return;}if(mode==='food'){await foodMenu();return;}const place=lifePlace(mode,gps);if(place){await tramDetails('both',place,now,gpsLabel(gps));return;}if(mode==='school'){await classDetails('both',now);return;}if(mode==='home'){const pc=await lifePC(settings),activity=activityInfo(pc,now,settings),b=phoneBattery();await presentDetails('Домашний режим','Life Flow · локальные данные',`<section><h2>iPhone</h2>${b?b.level+'%':'Нет данных'}</section><section><h2>ПК</h2>${pc.ok?'CPU '+pc.cpu+'% · RAM '+pc.ram+'%'+(pc.gpuTemp!=null?' · GPU '+pc.gpuTemp+'°':''):pc.configured?'Нет связи с PC Bridge':'Не подключён'}</section><section><h2>Smart Activity · ${esc(activity.title)}</h2><div class="name">${esc(activity.name)}</div><div class="muted">${esc(activity.sub)}</div></section>${pc.ok?`<section><h2>Сеть и видеокарта</h2>↓ ${pc.rx??'—'} Мбит/с · ↑ ${pc.tx??'—'} Мбит/с<br>GPU ${pc.gpu??'—'}%</section>`:''}<div class="foot">Для настройки запусти Life Flow в Scriptable.</div>`);return;}const events=await lifeEvents(now,settings),tomorrow=plusDays(midnight(now),1),lessons=daySchedule(tomorrow,'9c'),rows=mode==='evening'?eventForTomorrow(now,events):events.rows;await presentDetails(MODES_LIFE[mode],dateText(now),`<section><h2>Отсчёты</h2>${countdowns(now,settings).map(e=>`<div class="item"><div class="num">${e.days} д.</div><div class="name">${esc(e.name)}</div></div>`).join('')}</section>${mode==='evening'?'<section><h2>Завтра · 9C</h2>'+ (lessons.map(l=>`<div class="item"><div class="num">${hm(l.start)}</div><div class="name">${esc(l.subj)}</div></div>`).join('')||'Уроков нет')+'</section>':''}<section><h2>Календарь</h2>${rows.map(e=>`<div class="item"><div class="num">${dateText(getNow(new Date(e.start)))}</div><div class="name">${esc(e.title)}<div class="muted">${e.allDay?'Весь день':hm(getNow(new Date(e.start)))}</div></div></div>`).join('')||(events.error?'Нет доступа':events.enabled?'Нет событий':'Календарь выключен')}</section>`);}
-async function lifeMenu(){const a=new Alert();a.title='Life Flow';a.message='Выбери действие. На главном экране режим меняется автоматически.';['Открыть текущий режим','Предпросмотр виджета','Настройки ПК / даты','Календарь iPhone','Разрешить GPS','Выбрать режим','Luminor · баланс','Фотодневник еды','Life Flow 4.0.1 · Control Center'].forEach(x=>a.addAction(x));a.addCancelAction('Закрыть');return await a.presentSheet();}
+
 function needsGPS(mode,now,me){if(mode==='morning'||mode==='travel')return true;if(mode!=='auto')return false;return now.getUTCHours()>=5&&now.getUTCHours()<20&&(me?.kind==='before'||me?.kind==='after');}
-function needsSchedule(mode,cards,details=false){return ['auto','morning','school','travel','evening','weekend','assistant','morningplan'].includes(mode)||(mode==='dashboard'&&(details||cards.some(k=>['tomorrow','assistant','morningplan'].includes(k))));}
+
 function needsPC(mode,cards){return mode==='home'||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music'));}
 function refreshDelay(mode,cards,n,ts){if(['morning','school','travel'].includes(mode))return MIN;if(mode==='focus'||(mode==='dashboard'&&cards.includes('focus'))){const f=ngFocus(n,ts);if(f.state==='running')return Math.max(1000,Math.min(MIN,f.end-ts));}if(mode==='love'||(mode==='dashboard'&&cards.includes('love')))return MIN;if(['home','wallet'].includes(mode)||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music')))return 2*MIN;return 5*MIN;}
+
+// Life Flow 5 — new native layout engine and explicit snapshot model.
+// Existing data adapters / editing menus are reused to preserve local data.
+const V5_LABELS={dashboard:'Моя панель',morning:'До школы',school:'Учёба',travel:'Дорога домой',home:'Дома',evening:'Планы на завтра',weekend:'Свободный день',wallet:'Баланс',food:'Фотодневник',love:'Вместе',tasks:'Мои задачи',goals:'Копилка',focus:'Фокус',assistant:'Подсказка дня',morningplan:'Умное утро'};
+function v5Mode(now,me,gps,requested){
+ if(has(MODES_LIFE,requested))return requested;
+ const h=now.getUTCHours();
+ if(me?.kind==='now'||me?.kind==='break')return 'school';
+ if(h<5||h>=20)return 'evening';
+ if(me?.kind==='before')return 'morning';
+ if(me?.kind==='off')return 'weekend';
+ if(me?.kind==='after'){if(gps?.near&&gps.key==='malnavas')return 'travel';if(gps?.near&&gps.key==='krasta')return 'home';return h<16?'travel':'home';}
+ return 'home';
+}
+function v5NextSchool(now,cls='9c'){
+ for(let i=0;i<=120;i++){const first=daySchedule(plusDays(midnight(now),i),cls)[0];if(first&&first.start>now)return first;}
+ return null;
+}
+function v5DayLabel(date,now){return ymd(date)===ymd(now)?'Сегодня':ymd(date)===ymd(plusDays(now,1))?'Завтра':SHORT_DAYS[date.getUTCDay()]+' '+dateText(date);}
+function v5Duration(at,now){if(!Number.isFinite(+at)||at==null)return '—';const m=minutes(now,at);return m===0?'Сейчас':m>=60?duration(m):m+' мин';}
+function v5Context(now,mode,wx,tr,settings,events,pc,bank,n,cards,opts={}){
+ return {now,mode,wx,tr,settings,events:events||{rows:[]},pc:pc||{},bank,n,cards,me:opts.me||null,other:opts.other||null,nextSchool:opts.nextSchool||null,activity:opts.activity||null,battery:phoneBattery(),sample:opts.sample===true};
+}
+function v5Tile(title,value,sub,color,icon,to,extra={}){return {title:String(title||''),value:String(value??'—'),sub:String(sub||''),color,icon,to,...extra};}
+function v5CardData(key,d){
+ const {now,n,wx,pc,nextSchool}=d;
+ if(key==='tomorrow')return v5Tile('СЛЕДУЮЩИЙ ДЕНЬ',nextSchool?hm(nextSchool.start):'Нет уроков',nextSchool?v5DayLabel(nextSchool.start,now)+' · '+subject(nextSchool.subj):'Отдых',C.blue,'book.fill','evening');
+ const a=ngData(key,now,n,wx,pc);
+ return v5Tile(a.title,a.name,a.sub,a.color,a.icon,a.to,{fraction:a.fraction});
+}
+function v5Lesson(s,other,now){
+ const current=s?.current,next=s?.next||s?.upcoming,accent=other?C.pink:C.blue;
+ const value=current?subject(current.subj):next?hm(next.start):'Нет уроков';
+ const sub=current?(room(current.room)||'Кабинет не указан'):next?(ymd(next.start)===ymd(now)?'':v5DayLabel(next.start,now)+' · ')+subject(next.subj):'Свободно';
+ return v5Tile(other?'♥ 9B':'МОЙ КЛАСС · 9C',value,sub,accent,'book.fill','school',{fraction:current?lessonFraction(s,now):null,countdown:current?+current.end:null,countdownLabel:'Звонок'});
+}
+function v5Transit(d){
+ if(!d.tr?.place)return [v5Tile('ТРАНСПОРТ','Нет данных','Проверь остановку',C.yellow,'tram.fill',d.mode)];
+ return nextTrams(d.tr.place,d.now,d.tr.rows).map(t=>{
+  const at=t.at,live=t.live===true,source=live?(d.tr.source==='cache'?'КЭШ':'LIVE'):'ПЛАН';
+  const sub=at==null?'Нет рейса':v5DayLabel(new Date(at),d.now)+' · '+hm(new Date(at));
+  return v5Tile('ТРАМВАЙ '+t.route,v5Duration(at,d.now),sub,at==null?C.muted:t.route==='7'?C.green:C.blue,'tram.fill',d.mode,{badge:at==null?'—':source,badgeColor:source==='LIVE'?C.green:source==='КЭШ'?C.yellow:C.muted,countdown:null});
+ });
+}
+function v5Wallet(d){
+ if(validSandboxToken(sbKey(SB_TOKEN))){
+  const b=d.bank;return v5Tile('SANDBOX · TEST',Number.isFinite(b?.amount)?eur(b.amount):'Нет данных',b?.ok?'Тест · '+bankStamp(b):Number.isFinite(b?.amount)?'КЭШ · '+bankStamp(b):b?.error||'Тест · нет связи',C.green,'creditcard.fill','wallet',{badge:'TEST',badgeColor:C.yellow});
+ }
+ const b=bankRecord();return v5Tile('LUMINOR',b?b.visible===true?eur(b.amount):'•••• €':'Нет данных',b?'Вручную · '+bankStamp(b):'Введи баланс',C.green,'creditcard.fill','wallet');
+}
+function v5Tiles(d){
+ const {mode,now,n,pc,nextSchool,activity}=d;
+ if(d.sample)return [v5Tile('ПОГОДА',temp(d.wx?.t),weatherLabel(d.wx),C.blue,'cloud.fill',null),v5Tile('ПРИМЕР','Life Flow 5','Тестовая сцена',C.pink,'sparkles',null)];
+ if(mode==='morning'||mode==='travel')return v5Transit(d);
+ if(mode==='school')return [v5Lesson(d.me,false,now),v5Lesson(d.other,true,now)];
+ if(mode==='home'){
+  const a=activity||activityInfo(pc,now,d.settings);
+  return [v5Tile('КОМПЬЮТЕР',pc.ok?'CPU '+pc.cpu+'%':pc.configured?'Нет связи':'Не подключён',pc.ok?'RAM '+pc.ram+'%'+(pc.gpuTemp!=null?' · '+pc.gpuTemp+'°':''):'PC Bridge',pc.ok?metricColor(pc.cpu):C.blue,'desktopcomputer','home',{fraction:pc.ok?pc.cpu/100:null,badge:pc.ok?'LIVE':pc.configured?'OFFLINE':'',badgeColor:pc.ok?C.green:C.yellow}),v5Tile(a.title,a.name,a.sub,a.color,a.icon,'home')];
+ }
+ if(mode==='dashboard')return d.cards.map(k=>v5CardData(k,d));
+ if(mode==='evening'||mode==='weekend'){
+  const day=nextSchool?v5DayLabel(nextSchool.start,now):'',e=countdowns(now,d.settings)[0];
+  return [v5Tile('СЛЕДУЮЩИЙ УРОК',nextSchool?hm(nextSchool.start):'Нет уроков',nextSchool?day+' · '+subject(nextSchool.subj):'Отдых',C.blue,'calendar','evening'),v5Tile('ДО СОБЫТИЯ',e?(e.days===0?'Сегодня':e.days+' дн.'):'—',e?.name||'Добавь дату',C.pink,'hourglass','weekend')];
+ }
+ if(mode==='wallet')return [v5Wallet(d)];
+ if(mode==='food'){const a=todayFood(now),last=a[0];return [v5Tile('ФОТОДНЕВНИК',last?last.name:'Добавить фото',a.length+' записей сегодня',C.orange,'fork.knife','food',{photo:last?foodPhoto(last.id):null})];}
+ if(mode==='love'){const t=v5CardData('love',d);return [{...t,sub:loveElapsed(now).sub+(n.loveNote?' · '+n.loveNote:''),photo:localFile('life_flow_love_photo_v1.jpg')}];}
+ if(NG_MODES.includes(mode))return [v5CardData(mode,d)];
+ return [v5Tile('СЕГОДНЯ','Life Flow','Открой настройки',C.blue,'sparkles','dashboard')];
+}
+function v5Status(d,bg){
+ if(bg?.source==='gradient')return {label:'ФОН!',color:C.yellow};
+ if(d.sample)return {label:'DEMO',color:C.yellow};
+ if(!d.wx||weatherType(d.wx)==='unknown')return {label:'НЕТ ПОГОДЫ',color:C.yellow};
+ if(d.wx.stale)return {label:'КЭШ',color:C.yellow};
+ return {label:weatherLabel(d.wx),color:C.muted};
+}
+function v5Header(w,d,family,bg){
+ const small=family==='small',big=['large','extraLarge'].includes(family),h=row(w),left=col(h);
+ text(left,'LIFE FLOW 5',small?10:big?17:13,colorStyle.accent,'bold');
+ text(left,SHORT_DAYS[d.now.getUTCDay()]+' '+dateText(d.now)+' · '+hm(d.now),small?8:9,C.muted);
+ h.addSpacer();
+ if(!d.sample){if(lifeRefreshButton(h,family,d.mode))h.addSpacer(4);modeButton(h,family);}
+ w.addSpacer(small?3:4);
+ const line=row(w),title=col(line);
+ text(title,d.sample?'Погодная сцена':V5_LABELS[d.mode]||'Сегодня',small?11:big?21:15,C.white,'bold');
+ if(!small){const status=v5Status(d,bg);text(title,status.label,9,status.color,'medium');}
+ line.addSpacer();
+ if(d.wx){symbol(line,weatherIcon(d.wx.code,d.wx.day),small?12:big?22:17,colorStyle.accent);line.addSpacer(3);text(line,temp(d.wx.t),small?16:big?30:23,C.white,'bold');}
+ else text(line,'—°',small?13:19,C.muted,'bold');
+}
+function v5NativeCard(parent,t,width,family,single=false,links=true){
+ const small=family==='small',big=['large','extraLarge'].includes(family),pad=small?5:colorStyle.compact?5:big?10:6;
+ const p=col(parent);p.size=new Size(Math.max(32,width),0);p.cornerRadius=14;p.setPadding(pad,pad,pad,pad);
+ // Weather remains visible through this glass; the root owns the sole background image.
+ p.backgroundColor=new Color(mixHex('#132037',t.color,.18),colorStyle.glass!==false?.40:.92);
+ p.borderColor=new Color(t.color,colorStyle.glow!==false?.50:.23);p.borderWidth=.7;
+ if(links&&!small&&t.to)p.url=actionURL({view:'auto',mode:t.to});
+ const top=row(p);symbol(top,t.icon,small?10:11,t.color);top.addSpacer(3);text(top,t.title,small?8:9,t.color,'bold');top.addSpacer();
+ if(t.badge&&!small)text(top,t.badge,8,t.badgeColor||C.muted,'medium');
+ p.addSpacer(2);
+ const value=row(p);if(!small&&t.photo){try{if(t.photo.fm.fileExists(t.photo.path)){const im=value.addImage(t.photo.fm.readImage(t.photo.path));im.imageSize=new Size(big?46:32,big?46:32);im.cornerRadius=8;value.addSpacer(5);}}catch(_){}}const a=col(value);
+ if(t.countdown!=null&&t.countdownLabel==null){timer(a,t.countdown,getNow(),big?25:small?16:19,t.color);}
+ else{const v=text(a,t.value,big?23:small?16:colorStyle.compact?17:19,C.white,'bold');v.minimumScaleFactor=.65;}
+ if(Number.isFinite(t.fraction)&&colorStyle.rings&&!small&&width>=110){value.addSpacer();addRing(value,clamp(t.fraction),t.color,big?31:25);}
+ p.addSpacer(2);text(p,t.sub,small?8:10,C.muted);
+ if(t.countdownLabel&&!small&&t.countdown!=null){const r=row(p);text(r,t.countdownLabel,8,C.muted);r.addSpacer(3);text(r,v5Duration(t.countdown,getNow()),10,t.color,'bold');}
+ if(big&&t.title==='КОМПЬЮТЕР'&&!colorStyle.compact&&colorStyle.charts){p.addSpacer(3);pcChart(p,width-pad*2);}
+ return p;
+}
+function v5Footer(w,d,family,bg){
+ const small=family==='small',big=['large','extraLarge'].includes(family),r=row(w);
+ if(d.sample){text(r,'Демонстрационные данные',9,C.muted);return;}
+ if((d.mode==='morning'||d.mode==='travel')&&d.tr?.place){
+  symbol(r,'location.fill',9,C.muted);r.addSpacer(3);text(r,d.tr.place.short+' → '+d.tr.place.toward,small?8:10,C.muted);
+  if(!small){r.addSpacer();text(r,gpsLabel(d.tr.gps),8,C.muted);w.addSpacer(3);const school=row(w);for(const [i,state] of [d.me,d.other].entries()){if(i)school.addSpacer(6);const n=state?.current||state?.next||state?.upcoming;if(n){text(school,i?'♥ 9B':'9C',9,i?C.pink:C.blue,'bold');school.addSpacer(2);text(school,hm(n.start)+' '+subject(n.subj),9,C.muted);}}}
+ }else if(d.mode==='school'){
+  const n=d.me?.next||d.me?.upcoming;text(r,n?'Далее · '+hm(n.start)+' '+subject(n.subj):'На сегодня всё',small?8:10,C.muted);
+ }else{
+  const b=d.battery;symbol(r,b?.charging?'battery.100.bolt':'battery.75percent',11,batteryColor(b));r.addSpacer(3);text(r,b?'iPhone '+b.level+'%':'iPhone —',small?8:10,batteryColor(b));r.addSpacer();
+  if(!small)text(r,d.wx&&Number.isFinite(d.wx.feels)?'Ощущ. '+temp(d.wx.feels):'Life Flow',9,C.muted);
+ }
+ if(big&&!colorStyle.compact){
+  w.addSpacer(5);const n=ngTaskStats(d.n,d.now),r=row(w);
+  text(r,'Задачи: '+n.open.length+' · готово '+n.done,10,C.yellow);r.addSpacer();
+  if(d.nextSchool)text(r,v5DayLabel(d.nextSchool.start,d.now)+' '+hm(d.nextSchool.start),10,C.blue);
+  const event=d.events?.rows?.[0];if(event){w.addSpacer(3);text(w,'Календарь · '+event.title,10,C.muted);}
+  if(bg?.source==='gradient'){w.addSpacer(3);text(w,'Графика недоступна · резервный фон',9,C.yellow);}
+ }
+}
+
+function v5MiniPair(w,cards,d){
+ for(let i=0;i<Math.min(2,cards.length);i++){const t=cards[i],r=row(w);r.setPadding(3,4,3,4);r.cornerRadius=8;r.backgroundColor=new Color(mixHex('#132037',t.color,.18),colorStyle.glass!==false?.40:.92);text(r,d.mode==='school'?(i?'9B':'9C'):'№'+t.title.split(' ').pop(),9,t.color,'bold');r.addSpacer(4);const v=text(r,t.value,11,C.white,'bold');v.minimumScaleFactor=.65;r.addSpacer();if(d.mode!=='school'&&t.badge)text(r,t.badge,7,t.badgeColor||C.muted);if(i===0)w.addSpacer(3);}
+}
+
+function v5Render(d,family,override=''){
+ const w=new ListWidget(),size=dimensions(family),small=family==='small',big=size.big,pad=small?7:big?14:10,inner=size.width-pad*2;
+ w.setPadding(pad,pad,pad,pad);w.spacing=0;
+ if(!d.sample)w.url=actionURL({view:'auto',...(has(MODES_LIFE,override)?{mode:override}:{})});
+ if(family.startsWith('accessory')){text(w,'Flow · '+(V5_LABELS[d.mode]||d.mode)+' · '+(d.wx?temp(d.wx.t):'—°'),11,C.white,'bold');return w;}
+ const bg=ngBackground(w,d.now,d.wx,family,d.mode,d.sample);v5Header(w,d,family,bg);w.addSpacer(small?4:6);
+ const cards=v5Tiles(d),limit=small?1:big?6:2,chosen=cards.slice(0,limit);
+ if(small&&['morning','travel','school'].includes(d.mode)&&cards.length>1){v5MiniPair(w,cards,d);}else if(small||chosen.length===1){if(chosen[0])v5NativeCard(w,chosen[0],inner,family,true,!d.sample);}
+ else for(let i=0;i<chosen.length;i+=2){const r=row(w),width=Math.floor((inner-6)/2);v5NativeCard(r,chosen[i],width,family,false,!d.sample);if(chosen[i+1]){r.addSpacer(6);v5NativeCard(r,chosen[i+1],width,family,false,!d.sample);}else r.addSpacer();if(i+2<chosen.length)w.addSpacer(5);}
+ w.addSpacer();v5Footer(w,d,family,bg);return w;
+}
+async function v5Safe(label,fn,fallback){try{return await fn();}catch(_){console.warn('Life Flow 5: '+label+' unavailable');return fallback;}}
+function v5NeedsSchedule(mode,cards,family){return ['auto','morning','school','travel','evening','weekend','assistant','morningplan'].includes(mode)||(mode==='dashboard'&&cards.some(k=>['tomorrow','assistant','morningplan'].includes(k)))||['large','extraLarge'].includes(family);}
+async function v5Snapshot(requested,family,force=false){
+ const n=ngSettings(),cards=visibleCards(n,family),settings=lifeSettings();
+ const wxPromise=v5Safe('weather',()=>getWeather(force),null);
+ const scheduleNeeded=v5NeedsSchedule(requested,cards,family);
+ if(scheduleNeeded)await v5Safe('schedule',loadSchedule,null);
+ let now=getNow(),me=requested==='auto'?lessonState(now,'9c',false):null;
+ const gps=needsGPS(requested,now,me)?await v5Safe('GPS',()=>lifeGPS(force),null):null;
+ now=getNow();if(requested==='auto')me=lessonState(now,'9c',false);
+ const mode=v5Mode(now,me,gps,requested),place=lifePlace(mode,gps);
+ const [wx,tr,events,pc,bank]=await Promise.all([wxPromise,place?v5Safe('transport',()=>getTransit(place,now,force),{place,rows:[],source:'plan'}):null,(['evening','weekend'].includes(mode)||['large','extraLarge'].includes(family))?v5Safe('calendar',()=>lifeEvents(now,settings),{rows:[],error:true}):{rows:[]},needsPC(mode,cards)?v5Safe('PC',()=>lifePC(settings),{configured:true,ok:false}):{},mode==='wallet'?v5Safe('bank test',()=>sandboxRefresh(force),{ok:false}):null]);
+ now=getNow();if(pc.ok){try{rememberPC(pc);}catch(_){}}
+ const school=mode==='school'||mode==='morning'||mode==='travel';
+ return {data:v5Context(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,bank,n,cards,{me:school?lessonState(now,'9c'):null,other:school?lessonState(now,'9b'):null,nextSchool:scheduleNeeded?v5NextSchool(now):null,activity:mode==='home'?activityInfo(pc,now,settings):null}),gps};
+}
+async function v5Present(w,family){if(family==='small')await w.presentSmall();else if(family==='large')await w.presentLarge();else if(family==='extraLarge'&&typeof w.presentExtraLarge==='function')await w.presentExtraLarge();else await w.presentMedium();}
+async function v5Preview(){const i=await ngChoose('Предпросмотр Life Flow 5','Выбери размер текущего виджета.',['Малый','Средний','Большой']);if(i<0||i>2)return;const family=['small','medium','large'][i],requested=selectedMode(''),{data}=await v5Snapshot(requested,family,false);await v5Present(v5Render(data,family,requested),family);}
+async function v5WeatherLab(){
+ const samples=[['Дождь',61,5,12],['Снег',73,-4,12],['Гроза',95,9,15],['Ясная ночь',0,-2,23],['Рассвет',0,3,6],['Туман',45,1,7],['Облака',3,6,12]];
+ const i=await ngChoose('Weather Lab','Искусственная погода, без изменения реальных данных.',samples.map(x=>x[0]));if(i<0||i>=samples.length)return;
+ const j=await ngChoose('Размер','Сцена будет отрисована тем же кодом, что и виджет.',['Малый','Средний','Большой']);if(j<0||j>2)return;
+ const x=samples[i],now=getNow(),d=new Date(+midnight(now)+x[3]*60*MIN),wx={code:x[1],t:x[2],day:x[3]>=7&&x[3]<19?1:0};
+ if(i===4){delete wx.day;wx.sun=[{date:ymd(d),rise:ymd(d)+'T06:00',set:ymd(d)+'T18:00'}];}
+ const data=v5Context(d,'dashboard',wx,null,{}, {rows:[]},{},null,ngSettings(),[],{sample:true});
+ await v5Present(v5Render(data,['small','medium','large'][j],'dashboard'),['small','medium','large'][j]);
+}
+async function v5Modules(){
+ const entries=[['Задачи',ngTasks],['Love Flow',ngLove],['Копилка',ngGoals],['Фокус',ngFocusMenu],['Баланс · Luminor',bankMenu],['Фотодневник',foodMenu],['Умное утро',async()=>{await loadSchedule();await ngMorningMenu(getNow(),await getWeather(false));}],['Подсказка дня',async()=>{await loadSchedule();await ngDetail('assistant',getNow(),lifeSettings());}]];
+ const i=await ngChoose('Личные модули','Настройки и записи совместимы с предыдущей версией.',entries.map(x=>x[0]));if(i>=0&&i<entries.length)await entries[i][1]();
+}
+async function ngControl(){
+ const items=[['Режим виджета',()=>modeMenu('')],['Карточки панели',ngBuilder],['Темы и фон',ngTheme],['Weather Lab · тест погоды',v5WeatherLab],['Предпросмотр виджета',v5Preview],['Личные модули',v5Modules],['ПК и важные даты',lifeSetup],['Календарь',calendarSetup],['Геолокация',()=>lifeGPS(true)],['Диагностика',lifeDiagnostics]];
+ for(let i=0;i<20;i++){const k=await ngChoose('Life Flow 5 · Настройки','Локальные настройки.',items.map(x=>x[0]));if(k<0||k>=items.length)return;await items[k][1]();}
+}
+async function v5Menu(){const actions=[['Открыть сегодня','open'],['Предпросмотр',v5Preview],['Личные модули',v5Modules],['Настройки',ngControl],['Weather Lab',v5WeatherLab]];const i=await ngChoose('Life Flow 5','Главная панель, личные модули и настройки.',actions.map(x=>x[0]));if(i<0||i>=actions.length)return false;if(actions[i][1]==='open')return true;await actions[i][1]();return false;}
 async function main(){
  const q=obj(args.queryParameters),action=args.widgetAction,force=!!action||q.refresh==='1',param=clean(args.widgetParameter).toLowerCase();
  if(action?.id==='life.mode.next')persistMode(nextMode(selectedMode(param)));
  if(!config.runsInWidget&&!action&&q.view==='modes'){await modeMenu(param);return;}
- const override=selectedMode(param);let settings=lifeSettings(),preview=false;
- if(!config.runsInWidget&&!action&&!force&&q.view!=='auto'&&q.view!=='preview'){
-  const i=await lifeMenu();
-  if(i===2){await lifeSetup();return;}if(i===3){await calendarSetup();return;}if(i===4){await lifeGPS(true);return;}if(i===5){await modeMenu(param);return;}if(i===6){await bankMenu();return;}if(i===7){await foodMenu();return;}if(i===8){await ngControl();return;}if(i===1)preview=true;else if(i!==0)return;
- }
  const legacyRefresh=!config.runsInWidget&&!action&&q.view==='preview'&&q.refresh==='1';
- const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):legacyRefresh&&['medium','large','extraLarge'].includes(q.refreshFamily)?q.refreshFamily:'medium',n=ngSettings(),cards=visibleCards(n,family);
- const linkMode=canonicalMode(q.mode),requested=(!action&&(q.view==='auto'||legacyRefresh)&&has(MODES_LIFE,linkMode))?linkMode:override,details=!config.runsInWidget&&!action&&!force&&!preview&&q.view!=='preview';
- if(needsSchedule(requested,cards,details))await loadSchedule();
- let now=getNow(),me=requested==='auto'?lessonState(now,'9c',false):null;
- const gps=needsGPS(requested,now,me)?await lifeGPS(force||q.view==='auto'):null;
- if(gps){now=getNow();if(requested==='auto')me=lessonState(now,'9c',false);}
- const mode=lifeMode(now,me,gps,requested);
- if(details){await lifeDetail(mode,now,gps,settings);return;}
- const place=lifePlace(mode,gps);
- const [wx,tr,events,pc,bank]=await Promise.all([
-  getWeather(force),
-  place?getTransit(place,now,force):Promise.resolve(null),
-  ['evening','weekend'].includes(mode)?lifeEvents(now,settings):Promise.resolve({rows:[]}),
-  needsPC(mode,cards)?lifePC(settings):Promise.resolve({}),
-  mode==='wallet'?sandboxRefresh(force):Promise.resolve(null)
- ]);
- sandboxView=bank;now=getNow();if(pc.ok)rememberPC(pc);
- const activity=mode==='home'?activityInfo(pc,now,settings):null;
- const widget=renderLife(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,activity,family,override);
- // Auto still checks at the old cadence to avoid delaying mode transitions.
- widget.refreshAfterDate=new Date(Date.now()+(requested==='auto'?MIN:refreshDelay(mode,cards,n,Date.now())));
- if(legacyRefresh){if(family==='extraLarge'&&typeof widget.presentExtraLarge==='function')await widget.presentExtraLarge();else if(family==='large')await widget.presentLarge();else await widget.presentMedium();}
- else if(config.runsInWidget||action||force)Script.setWidget(widget);else await widget.presentMedium();
+ const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):legacyRefresh&&['small','medium','large','extraLarge'].includes(q.refreshFamily)?q.refreshFamily:'medium';
+ let details=!config.runsInWidget&&!action&&!force&&q.view!=='preview';
+ if(details&&q.view!=='auto'&&!(await v5Menu()))return;
+ const override=selectedMode(param),linkMode=canonicalMode(q.mode),requested=(!action&&(q.view==='auto'||legacyRefresh)&&has(MODES_LIFE,linkMode))?linkMode:override;
+ if(details){
+  const settings=lifeSettings();await loadSchedule();let now=getNow(),me=requested==='auto'?lessonState(now,'9c',false):null;
+  const gps=needsGPS(requested,now,me)?await lifeGPS(true):null;now=getNow();if(requested==='auto')me=lessonState(now,'9c',false);
+  await lifeDetail(v5Mode(now,me,gps,requested),now,gps,settings);return;
+ }
+ const {data}=await v5Snapshot(requested,family,force),w=v5Render(data,family,override);
+ w.refreshAfterDate=new Date(Date.now()+(requested==='auto'?MIN:refreshDelay(data.mode,data.cards,data.n,Date.now())));
+ if(legacyRefresh)await v5Present(w,family);else if(config.runsInWidget||action||force)Script.setWidget(w);else await v5Present(w,family);
 }
+
 await main();
