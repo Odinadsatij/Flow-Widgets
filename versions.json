@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "widgets": {
+    "life": {
+      "version": "2.2.0",
+      "file": "Life_Flow.js",
+      "sha256": "12ceb9d015a36f9b7f99b7ce9c8e6f7df68f7b9ac98a4bbe1c7b0a74721b7eee",
+      "notes": "Flow Update Center: автоматическое обновление и локальный профиль"
+    },
+    "school": {
+      "version": "16.4.0",
+      "file": "School_Flow.js",
+      "sha256": "7ae5623cdf80cef1a8e19b9d183a3c7f43ad351a5273d664c46c5d62baf13100",
+      "notes": "Flow Update Center: автоматическое обновление и локальный профиль"
+    }
+  }
+}
