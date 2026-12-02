@@ -15,3 +15,5 @@
 - Life Flow 3.0.2: native manual refresh action beside mode switch; force data refresh for the current mode, compact small-widget header; legacy medium/large URL fallback opens a fresh preview. No settings changes.
 
 - Life Flow 3.0.3: custom fixed-size header actions; separated weather and controls; updated-time and warning indicator; refined glass cards; small/medium/large dashboard previews and local diagnostics; bounded tram fallback; Smart Morning finds next school day; removed duplicate refresh scheduling in Life renderer. Device verification still required.
+
+- Life Flow 3.1.0: per-mode palettes, twelve named presets, seasonal selection, custom HEX palette with contrast correction, local photo wallpaper with scrim, cached weather-inspired artwork, configurable glass and glow, activity rings, and bounded local CPU/RAM samples. No remote storage of photos or metrics. Existing settings and actions retained. Device rendering requires verification.
