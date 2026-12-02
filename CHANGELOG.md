@@ -23,3 +23,5 @@
 - Life Flow 3.2.1: time-indexed weather snapshots (cloud drift, celestial movement, twinkling, precipitation, fog and waves); bounded per-size cache includes motion phase; local CSS-animated weather preview with reduced-motion support; motion toggle and existing refresh cadence unchanged. iOS home widgets are still snapshots, not continuous animation.
 
 - Life Flow 4.0.0: Atmosphere visual overhaul. Rich layered weather scenes, illuminated silhouettes, colored glass panels, data-state chips, battery/task rings, weather ribbon on large classic layouts, cinema/minimal scene and comfort/compact density settings. Existing widget modes, local settings, update flow and integration logic retained. iOS home widgets remain snapshots. Tested with mocked rendering, not real iPhone.
+
+- Life Flow 4.0.1: fix opaque backgroundGradient covering backgroundImage; use exactly one background, including cache hits and photo mode. Draw even if cache is inaccessible. Increase rain/snow visibility and glass transparency. Add background source to diagnostics and flag rendering fallback. Regression tests model gradient-over-image compositing; on-device confirmation still needed.
