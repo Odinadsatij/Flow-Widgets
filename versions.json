@@ -2,10 +2,10 @@
   "schema": 1,
   "widgets": {
     "life": {
-      "version": "2.3.0",
+      "version": "2.3.1",
       "file": "Life_Flow.js",
-      "sha256": "255cd5379b8c2f0738e7e9ac27df4ace1ae93a23b2c165acd12f6de318fc5b98",
-      "notes": "Переключение режимов, ручной баланс Luminor, локальный фотодневник еды"
+      "sha256": "d236fcd37373aaa3aceb69306326669ab6bc27e03c0dd56e2b117bbd2bab1e75",
+      "notes": "Flow Bank Sandbox: облачный тестовый баланс, статус связи и кэш. Luminor вручную без изменений."
     },
     "school": {
       "version": "16.4.0",

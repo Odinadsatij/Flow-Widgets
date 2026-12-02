@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD life 2.3.0
-// Life Flow v2.3 Wallet, Food Diary and Mode Switch — standalone Scriptable widget
+// FLOW-PAYLOAD life 2.3.1
+// Life Flow v2.3.1 Sandbox wallet, Food Diary and Mode Switch — standalone Scriptable widget
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -346,11 +346,60 @@ function bankRecord(){try{if(Keychain.contains(BANK_KEY)){const b=JSON.parse(Key
 function parseBalance(raw){const v=String(raw).trim().replace(/\s/g,'').replace(',','.');return /^-?\d{1,9}(\.\d{1,2})?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;}
 function eur(v){return v.toFixed(2).replace('.',',')+' €';}
 function bankStamp(b){return b?dateText(getNow(new Date(b.ts)))+' '+hm(getNow(new Date(b.ts))):'';}
-async function bankMenu(){const b=bankRecord(),a=new Alert();a.title='Luminor';a.message='Ручной баланс. Не подключён к банку. Сумма видна в режиме «Мои деньги», если разрешено. Хранится в Keychain; не вводи банковские пароли, PIN или Smart-ID.';a.addAction('Ввести / обновить баланс');a.addAction(b?.visible?'Скрыть сумму':'Показать сумму');a.addAction('Открыть интернет-банк');a.addDestructiveAction('Удалить баланс');a.addCancelAction('Закрыть');const i=await a.presentSheet();
+
+const SB_URL='https://flow-bank-bridge.onrender.com/sandbox/balance';
+const SB_TOKEN='life_flow_sandbox_token_v1', SB_CACHE='life_flow_sandbox_cache_v1';
+let sandboxView=null;
+function sbKey(k){try{return Keychain.contains(k)?Keychain.get(k):'';}catch(_){return '';}}
+function sbRemove(k){if(Keychain.contains(k))Keychain.remove(k);}
+function validSandboxToken(t){return typeof t==='string'&&/^[\x21-\x7e]{32,512}$/.test(t);}
+function validateSandboxBalance(v){
+ if(!v||v.status!=='ok'||v.mode!=='sandbox'||v.mock_connected!==true||v.bank_connected!==false||v.currency!=='EUR'||v.balance_type!=='ITAV'||typeof v.amount!=='string'||! /^-?\d{1,9}(\.\d{1,2})?$/.test(v.amount))return null;
+ const amount=Number(v.amount),ts=Date.parse(v.updated_at);
+ return Number.isFinite(amount)&&Number.isFinite(ts)&&ts<=Date.now()+MIN?{amount,ts}:null;
+}
+function sandboxCached(){try{const v=JSON.parse(sbKey(SB_CACHE)||'null');return v&&Number.isFinite(v.amount)&&Number.isFinite(v.ts)&&Number.isFinite(v.checked)?v:null;}catch(_){return null;}}
+async function sandboxRefresh(force=false){
+ const token=sbKey(SB_TOKEN);if(!validSandboxToken(token))return null;
+ const cache=sandboxCached(),age=Date.now()-Number(cache?.checked);
+ if(!force&&cache&&age>=0&&age<MIN)return {...cache,ok:true};
+ const fallback=cache?{...cache,ok:false}:{ok:false};
+ try{
+  const req=new Request(SB_URL);
+  req.headers={Authorization:'Basic '+Data.fromString('flow:'+token).toBase64String(),Accept:'application/json'};
+  req.allowInsecureRequest=false;req.onRedirect=()=>null;req.timeoutInterval=config.runsInWidget?8:25;
+  const raw=await req.loadJSON(),status=req.response?.statusCode;
+  if(status===401)return {...fallback,error:'Неверный тестовый токен'};
+  if(status===409)return {...fallback,error:'Тестовая сессия истекла'};
+  if(status!==200)return {...fallback,error:'Сервер недоступен'};
+  const v=validateSandboxBalance(raw);if(!v)return {...fallback,error:'Некорректный ответ Sandbox'};
+  const result={...v,checked:Date.now()};Keychain.set(SB_CACHE,JSON.stringify(result));return {...result,ok:true};
+ }catch(_){return {...fallback,error:'Нет связи с Sandbox'};}
+}
+async function sandboxMenu(){
+ const t=sbKey(SB_TOKEN),a=new Alert();a.title='Flow Bank · SANDBOX';
+ a.message='Только виртуальные деньги. Используй отдельный BRIDGE_TOKEN тестового сервера Render; не вводи данные реального банка, PIN, Smart-ID или PEM. Автообновляемые скрипты не предназначены для ключей настоящих счетов.';
+ a.addAction(t?'Заменить тестовый токен':'Подключить тестовый баланс');
+ a.addAction('Обновить тестовый баланс');a.addAction('Открыть тестовую авторизацию');a.addDestructiveAction('Отключить Sandbox');a.addCancelAction('Закрыть');
+ const i=await a.presentSheet();
+ if(i===0){const x=new Alert();x.title='Sandbox · BRIDGE_TOKEN';x.message='Только токен тестового Bank Bridge на Render.';x.addSecureTextField('Тестовый токен','');x.addAction('Сохранить');x.addCancelAction('Отмена');if(await x.presentAlert()!==0)return;const v=clean(x.textFieldValue(0));if(!validSandboxToken(v)){await notice('Проверь токен','Нужно не менее 32 ASCII-символов без пробелов.');return;}Keychain.set(SB_TOKEN,v);sbRemove(SB_CACHE);const b=await sandboxRefresh(true);await notice(b?.ok?'Тестовый баланс подключён':'Токен сохранён',b?.ok?eur(b.amount)+' · виртуальные деньги':b?.error||'Попробуй обновить после запуска Render.');}
+ else if(i===1){const b=await sandboxRefresh(true);await notice(b?.ok?'Баланс Sandbox':'Не удалось обновить',b?.ok?eur(b.amount)+' · виртуальные деньги':b?.error||'Сначала введи тестовый токен.');}
+ else if(i===2){Safari.open('https://flow-bank-bridge.onrender.com/sandbox/connect');}
+ else if(i===3){sbRemove(SB_TOKEN);sbRemove(SB_CACHE);await notice('Sandbox отключён','Ручной баланс Luminor сохранён.');}
+}
+function sandboxCard(w,family,inner,big){
+ const small=family==='small',b=sandboxView,p=lifeCard(w,inner,'FLOW BANK · TEST','creditcard.fill',C.green);
+ text(p,Number.isFinite(b?.amount)?eur(b.amount):'Нет данных',small?19:big?34:27,C.white,'bold');p.addSpacer(2);
+ text(p,b?.ok?'Sandbox · '+bankStamp(b):Number.isFinite(b?.amount)?'Кэш · '+bankStamp(b):'Тестовый счёт',small?8:10,C.muted);
+ w.addSpacer(5);text(w,b?.ok?'Виртуальные деньги · не Luminor':b?.error||'Нажми для настройки Sandbox',small?8:10,b?.ok?C.green:C.yellow);
+}
+
+async function bankMenu(){const b=bankRecord(),a=new Alert();a.title='Luminor';a.message='Ручной баланс. Не подключён к банку. Сумма видна в режиме «Мои деньги», если разрешено. Хранится в Keychain; не вводи банковские пароли, PIN или Smart-ID.';a.addAction('Ввести / обновить баланс');a.addAction(b?.visible?'Скрыть сумму':'Показать сумму');a.addAction('Открыть интернет-банк');a.addDestructiveAction('Удалить баланс');a.addAction('Flow Bank · Sandbox');a.addCancelAction('Закрыть');const i=await a.presentSheet();
  if(i===0){const x=new Alert();x.title='Последний известный баланс';x.message='Проверь сумму в Luminor и введи её в евро. На экране телефона она может быть видна окружающим.';x.addTextField('EUR',b?String(b.amount):'');x.addAction('Сохранить');x.addCancelAction('Отмена');if(await x.presentAlert()!==0)return;const amount=parseBalance(x.textFieldValue(0));if(amount===null){await notice('Неверная сумма','Пример: 45,90');return;}Keychain.set(BANK_KEY,JSON.stringify({amount,ts:Date.now(),visible:b?.visible??false}));}
  else if(i===1){if(!b){await notice('Нет баланса','Сначала введи сумму.');return;}Keychain.set(BANK_KEY,JSON.stringify({...b,visible:!b.visible}));}
  else if(i===2){Safari.open('https://ib.luminor.lv/');}
  else if(i===3&&Keychain.contains(BANK_KEY)){Keychain.remove(BANK_KEY);}
+ else if(i===4){await sandboxMenu();}
 }
 function foodRows(){return list(readLocal(FOOD_FILE)?.rows).filter(x=>x&&typeof x.id==='string'&&/^\d{13}-\d{6}$/.test(x.id)&&Number.isFinite(x.ts));}
 function foodPhoto(id){if(!/^\d{13}-\d{6}$/.test(id))throw Error('Invalid photo ID');return localFile('life_food_'+id+'.jpg');}
@@ -364,7 +413,7 @@ async function foodAdd(camera){let image;try{image=camera?await Photos.fromCamer
 async function foodHistory(){const rows=foodRows().slice(0,30),a=new Alert();a.title='Последние записи';if(!rows.length){await notice('Фотодневник пуст','Добавь фотографию еды.');return;}for(const x of rows)a.addAction(dateText(getNow(new Date(x.ts)))+' · '+x.name);a.addCancelAction('Назад');const i=await a.presentSheet();if(i<0||i>=rows.length)return;const x=rows[i],f=foodPhoto(x.id),b=new Alert();b.title=x.name;b.message=x.note||'Без заметки';b.addAction('Открыть фото');b.addDestructiveAction('Удалить запись');b.addCancelAction('Закрыть');const j=await b.presentSheet();if(j===0&&f.fm.fileExists(f.path))await QuickLook.present(f.fm.readImage(f.path));else if(j===1){saveFood(foodRows().filter(y=>y.id!==x.id));if(f.fm.fileExists(f.path))f.fm.remove(f.path);}}
 async function foodMenu(){const a=new Alert();a.title='Фотодневник еды';a.message='Сохраняй блюда, состав и заметки о порции. По фото нельзя точно определить энергетическую ценность.';a.addAction('Сфотографировать');a.addAction('Выбрать фото');a.addAction('История');a.addCancelAction('Закрыть');const i=await a.presentSheet();if(i===0||i===1)await foodAdd(i===0);else if(i===2)await foodHistory();}
 function modeButton(p,family){if(family.startsWith('accessory'))return;if(typeof p.addButton==='function'){try{p.addButton('⇄',{id:'life.mode.next'});return;}catch(_){}}const b=p.addStack();b.url=actionURL({view:'modes'});text(b,'⇄',13,C.blue,'bold');}
-function personalCard(w,mode,now,family,inner,big){const small=family==='small';if(mode==='wallet'){const b=bankRecord(),p=lifeCard(w,inner,'LUMINOR','creditcard.fill',C.green);text(p,b?(b.visible?eur(b.amount):'•••• €'):'Нет данных',small?19:big?34:27,C.white,'bold');p.addSpacer(2);text(p,b?'Вручную · '+bankStamp(b):'Введи баланс в меню',small?8:10,C.muted);w.addSpacer(5);text(w,b&&!b.visible?'Сумма скрыта · нажми для настроек':'Ручной баланс · не банковская синхронизация',small?8:10,C.muted);}
+function personalCard(w,mode,now,family,inner,big){const small=family==='small';if(mode==='wallet'){if(validSandboxToken(sbKey(SB_TOKEN))){sandboxCard(w,family,inner,big);return;}const b=bankRecord(),p=lifeCard(w,inner,'LUMINOR','creditcard.fill',C.green);text(p,b?(b.visible?eur(b.amount):'•••• €'):'Нет данных',small?19:big?34:27,C.white,'bold');p.addSpacer(2);text(p,b?'Вручную · '+bankStamp(b):'Введи баланс в меню',small?8:10,C.muted);w.addSpacer(5);text(w,b&&!b.visible?'Сумма скрыта · нажми для настроек':'Ручной баланс · не банковская синхронизация',small?8:10,C.muted);}
  else{const entries=todayFood(now),last=entries[0],p=lifeCard(w,inner,'ФОТОДНЕВНИК','fork.knife',C.orange);if(last){const r=row(p);const f=foodPhoto(last.id);if(!small&&f.fm.fileExists(f.path)){try{const im=r.addImage(f.fm.readImage(f.path));im.imageSize=new Size(46,46);im.cornerRadius=9;r.addSpacer(6);}catch(_){}}const a=col(r);text(a,last.name,small?12:16,C.white,'bold');text(a,hm(getNow(new Date(last.ts)))+' · '+entries.length+' записей',9,C.muted);}else{text(p,'Добавить фото',small?14:21,C.white,'bold');text(p,'Камера или галерея',10,C.muted);}w.addSpacer(4);text(w,'Нажми для записи блюда',10,C.muted);}
 }
 
@@ -380,5 +429,5 @@ async function lifeDetail(mode,now,gps,settings){if(mode==='wallet'){await bankM
 async function lifeMenu(){const a=new Alert();a.title='Life Flow';a.message='Выбери действие. На главном экране режим меняется автоматически.';['Открыть текущий режим','Предпросмотр виджета','Настройки ПК / даты','Календарь iPhone','Разрешить GPS','Выбрать режим','Luminor · баланс','Фотодневник еды'].forEach(x=>a.addAction(x));a.addCancelAction('Закрыть');return await a.presentSheet();}
 async function main(){await loadSchedule();const q=obj(args.queryParameters),action=args.widgetAction,force=!!action||q.refresh==='1';const param=clean(args.widgetParameter).toLowerCase();if(action?.id==='life.mode.next')persistMode(nextMode(selectedMode(param)));if(!config.runsInWidget&&!action&&q.view==='modes'){await modeMenu(param);return;}const override=selectedMode(param);let settings=lifeSettings(),preview=false;if(!config.runsInWidget&&!action&&!force&&q.view!=='auto'&&q.view!=='preview'){const i=await lifeMenu();if(i===2){await lifeSetup();return;}if(i===3){await calendarSetup();return;}if(i===4){await lifeGPS(true);return;}if(i===5){await modeMenu(param);return;}if(i===6){await bankMenu();return;}if(i===7){await foodMenu();return;}if(i===1)preview=true;else if(i!==0){return;}}
 const gps=['wallet','food'].includes(override)?null:await lifeGPS(force||q.view==='auto');let now=getNow(),me=lessonState(now,'9c'),mode=lifeMode(now,me,gps,(!action&&q.view==='auto'&&has(MODES_LIFE,q.mode))?q.mode:override);if(!config.runsInWidget&&!action&&!force&&!preview&&q.view!=='preview'){await lifeDetail(mode,now,gps,settings);return;}
-const place=lifePlace(mode,gps);const [wx,tr,events,pc]=await Promise.all([['wallet','food'].includes(mode)?Promise.resolve(null):getWeather(force),place?getTransit(place,now,force):Promise.resolve(null),['evening','weekend'].includes(mode)?lifeEvents(now,settings):Promise.resolve({rows:[]}),mode==='home'?lifePC(settings):Promise.resolve({})]);now=getNow();const activity=activityInfo(pc,now,settings);const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):'medium';const widget=renderLife(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,activity,family,override);if(config.runsInWidget||action||force)Script.setWidget(widget);else await widget.presentMedium();}
+if(mode==='wallet')sandboxView=await sandboxRefresh(force);const place=lifePlace(mode,gps);const [wx,tr,events,pc]=await Promise.all([['wallet','food'].includes(mode)?Promise.resolve(null):getWeather(force),place?getTransit(place,now,force):Promise.resolve(null),['evening','weekend'].includes(mode)?lifeEvents(now,settings):Promise.resolve({rows:[]}),mode==='home'?lifePC(settings):Promise.resolve({})]);now=getNow();const activity=activityInfo(pc,now,settings);const family=(config.runsInWidget||action)?(config.widgetFamily||'medium'):'medium';const widget=renderLife(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,activity,family,override);if(config.runsInWidget||action||force)Script.setWidget(widget);else await widget.presentMedium();}
 await main();
