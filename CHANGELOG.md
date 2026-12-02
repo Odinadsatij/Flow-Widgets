@@ -7,3 +7,5 @@
 - Life Flow 2.3.0: manual mode switch; local manually entered EUR balance (hidden by default); local meal photo diary. No live bank integration or automated calorie estimation.
 
 - Life Flow 2.3.1: optional read-only cloud Mock ASPSP test balance; explicitly labeled Sandbox, separate local token, cached offline state. Real Luminor remains manual.
+
+- Life Flow 3.0.0: dashboard and card builder, local love photo and plans, tasks, manual savings goal, focus notifications, estimated school departure, rule-based assistant, PC media, daily recap, themes and quick actions. Existing Sandbox and PC read-only integration unchanged. No external AI, direct HealthKit, cloud sync, or remote power control.

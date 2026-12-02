@@ -2,10 +2,10 @@
   "schema": 1,
   "widgets": {
     "life": {
-      "version": "2.3.1",
+      "version": "3.0.0",
       "file": "Life_Flow.js",
-      "sha256": "d236fcd37373aaa3aceb69306326669ab6bc27e03c0dd56e2b117bbd2bab1e75",
-      "notes": "Flow Bank Sandbox: облачный тестовый баланс, статус связи и кэш. Luminor вручную без изменений."
+      "sha256": "18e8d5a87d928259e9186a084ef8017495c8300fca2a8ba5e17391dd57e535a9",
+      "notes": "Next Gen: Dashboard Builder, Love Flow, задачи, копилка, Focus, Smart Morning, локальные подсказки, музыка ПК, итоги дня, темы и Control Center."
     },
     "school": {
       "version": "16.4.0",
