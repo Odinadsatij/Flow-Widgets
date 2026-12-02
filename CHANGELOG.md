@@ -13,3 +13,5 @@
 - Life Flow 3.0.1: mode-aware GPS and schedule loading; per-run schedule and tram parsing cache; one-pass next tram selection; bounded weather artwork cache; lazy dashboard calculations and PC fetch only for visible cards; adaptive refresh requests for manually selected modes. Existing settings and features retained.
 
 - Life Flow 3.0.2: native manual refresh action beside mode switch; force data refresh for the current mode, compact small-widget header; legacy medium/large URL fallback opens a fresh preview. No settings changes.
+
+- Life Flow 3.0.3: custom fixed-size header actions; separated weather and controls; updated-time and warning indicator; refined glass cards; small/medium/large dashboard previews and local diagnostics; bounded tram fallback; Smart Morning finds next school day; removed duplicate refresh scheduling in Life renderer. Device verification still required.
