@@ -1,4 +1,4 @@
-// FLOW-PAYLOAD life 3.2.0
+// FLOW-PAYLOAD life 3.2.1
 // Life Flow v2.3.1 Sandbox wallet, Food Diary and Mode Switch — standalone Scriptable widget
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
@@ -484,7 +484,14 @@ function dynamicPalette(base,now,wx,theme='color'){
  p[2]=lightAccent(mixHex(p[2],phase==='dawn'||phase==='sunset'?'#FFE0AA':kind==='snow'?'#E7F5FF':kind==='rain'||kind==='storm'?'#B6DFFF':'#C9D7FF',.22));
  p[0]=darkenForText(p[0]);p[1]=darkenForText(p[1]);return p;
 }
-function coloredArt(now,wx,family,p,decor=true,mode='dashboard'){
+
+// The widget is a snapshot. Reuse an existing refresh rather than starting a timer.
+function motionFrame(now,settings){return settings.motion!==false&&settings.decor!==false&&!settings.wallpaper?Math.floor(+now/30000)%240:0;}
+function motionWrap(x,span){return ((x%span)+span)%span;}
+function motionPoint(x,y,W,H,frame,speed,drift=0){return [motionWrap(x+frame*drift,W),motionWrap(y+frame*speed,H)];}
+function motionWave(frame,offset=0){return Math.sin((frame+offset)*Math.PI/60);}
+
+function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0){
  const [W,H]=colorDims(family),d=new DrawContext();d.size=new Size(W,H);d.respectScreenScale=false;d.opaque=true;
  const phase=daylightBand(now,wx),kind=weatherType(wx),night=['night','deepnight','evening'].includes(phase),cloudy=['clouds','rain','snow','fog','storm'].includes(kind),winter=p[3]==='snow'||p[3]==='festive';
  const rect=(x,y,w,h,c,a=1)=>{d.setFillColor(new Color(c,a));d.fillRect(new Rect(x,y,w,h));};
@@ -495,21 +502,21 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard'){
  let seed=317;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
  // Soft glow, not an animated layer. Keep contrast under the text.
  for(let i=0;i<5;i++)dot(W*.62-i*10,-H*.17-i*10,W*.46+i*20,H*.80+i*20,p[2],.013);
- const radius=H*.105,cx=W*.81,cy=(phase==='dawn'||phase==='sunset')?H*.70:H*.23;
+ const radius=H*.105,cx=W*(.81+.045*motionWave(frame)),cy=((phase==='dawn'||phase==='sunset')?H*.70:H*.23)+H*.025*motionWave(frame,30);
  if(!cloudy||kind==='clouds'){
   const alpha=kind==='clouds'?.45:1;
-  if(night){for(let i=0;i<24;i++){const x=rand()*W,y=rand()*H*.60,r=1+rand()*2;dot(x,y,r,r,'#EDF5FF',alpha*(.14+rand()*.23));}
+  if(night){for(let i=0;i<24;i++){const x=rand()*W,y=rand()*H*.60,r=1+rand()*2;dot(x,y,r,r,'#EDF5FF',alpha*(.14+rand()*.17+.06*(1+motionWave(frame,i*7))));}
    dot(cx-radius,cy-radius,radius*2,radius*2,'#DCEBFF',.25*alpha);dot(cx-radius*.52,cy-radius*1.16,radius*1.85,radius*1.85,mixHex(p[0],p[1],cy/H),1);
   }else{for(let i=3;i>=1;i--)dot(cx-radius-i*7,cy-radius-i*7,2*radius+i*14,2*radius+i*14,'#FFE2A5',.022*alpha);dot(cx-radius,cy-radius,2*radius,2*radius,'#FFD79C',.24*alpha);}
  }
  if(cloudy){
   const n=kind==='fog'?5:kind==='clouds'?4:6;
-  for(let i=0;i<n;i++){const x=(i+.3)*W/n-32,y=H*(.10+rand()*.36);const a=kind==='storm'?.11:kind==='fog'?.07:.065;
+  for(let i=0;i<n;i++){const x=motionWrap((i+.3)*W/n+frame*(i%2?1.4:2.1),W+150)-100,y=H*(.10+rand()*.36)+H*.018*motionWave(frame,i*15);const a=kind==='storm'?.11:kind==='fog'?.07:.065;
    dot(x,y,128,28,'#D8E7F5',a);dot(x+18,y-13,65,41,'#E7F0FA',a);dot(x+56,y+2,74,25,'#CCDFF1',a);}
  }
- if(kind==='rain'||kind==='storm')for(let i=0;i<40;i++){const x=rand()*W,y=rand()*H;draw([[x,y],[x-4,y+12]],'#BDE6FF',.19,1);}
- if(kind==='snow'||winter)for(let i=0;i<(kind==='snow'?46:18);i++){const x=rand()*W,y=rand()*H,r=1+rand()*2.5;dot(x,y,r,r,'#F1F8FF',.27);}
- if(kind==='fog')for(let i=0;i<5;i++)rect(0,H*(.25+i*.12),W,15,'#EFF5FA',.035);
+ if(kind==='rain'||kind==='storm')for(let i=0;i<40;i++){const [x,y]=motionPoint(rand()*W,rand()*H,W,H,frame,18+i%4*3,-4);draw([[x,y],[x-4,y+12]],'#BDE6FF',.19,1);}
+ if(kind==='snow'||winter)for(let i=0;i<(kind==='snow'?46:18);i++){const [x,y]=motionPoint(rand()*W+6*motionWave(frame,i*9),rand()*H,W,H,frame,2+i%4,.6),r=1+rand()*2.5;dot(x,y,r,r,'#F1F8FF',.27);}
+ if(kind==='fog')for(let i=0;i<5;i++)rect(0,H*(.25+i*.12)+H*.02*motionWave(frame,i*15),W,15,'#EFF5FA',.035);
  if(kind==='storm')draw([[W*.88,H*.13],[W*.82,H*.32],[W*.88,H*.29],[W*.80,H*.47]],'#E7D7FF',.48,2.4);
  // Low silhouettes appropriate to the active mode.
  const hill=(y,a,c)=>draw([[0,H],[0,H*y],[W*.18,H*(y-.055)],[W*.38,H*(y+.018)],[W*.60,H*(y-.08)],[W*.81,H*(y+.015)],[W,H*(y-.04)],[W,H]],c,a,1,true);
@@ -517,7 +524,7 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard'){
  if(mode==='school'){for(let i=0;i<6;i++){const x=W*(.48+i*.09),h=H*(.055+(i%3)*.035);rect(x,H-h,W*.065,h,'#101D34',.38);for(let j=0;j<2;j++)rect(x+W*.012+j*W*.022,H-h+9,3,4,p[2],.22);}}
  if(mode==='travel'){draw([[W*.47,H],[W*.72,H*.78],[W*.92,H]],'#A4D9C6',.16,1.8);draw([[W*.64,H],[W*.72,H*.78],[W*.79,H]],'#A4D9C6',.12,1);}
  if(mode==='home'){rect(W*.80,H*.77,W*.12,H*.16,'#12182A',.28);rect(W*.82,H*.79,W*.035,H*.05,p[2],.13);rect(W*.87,H*.79,W*.035,H*.05,p[2],.13);}
- if(p[3]==='waves'||p[3]==='orbit')for(let j=0;j<2;j++){const pts=[];for(let i=0;i<=24;i++)pts.push([i*W/24,H*(.73+j*.10)+Math.sin(i*.27+j*.5)*H*.055]);draw(pts,p[2],.10,1.4);}
+ if(p[3]==='waves'||p[3]==='orbit')for(let j=0;j<2;j++){const pts=[];for(let i=0;i<=24;i++)pts.push([i*W/24,H*(.73+j*.10)+Math.sin(i*.27+j*.5+frame*Math.PI/60)*H*.055]);draw(pts,p[2],.10,1.4);}
  if(mode==='love'||p[3]==='heart'){const pts=[],cx=W*.81,cy=H*.70,r=H*.06;for(let i=0;i<=48;i++){const t=i*2*Math.PI/48;pts.push([cx+r*.85*Math.pow(Math.sin(t),3),cy-r*.052*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]);}draw(pts,p[2],.28,1.8);}
  if(p[3]==='festive')for(let i=0;i<7;i++)dot(12+i*(W-24)/6,7,5,5,i%2?p[2]:'#A9F4C9',.48);
  return d.getImage();
@@ -534,16 +541,44 @@ let colorStyle={accent:'#A5D1FF',glass:true,glow:true,rings:true,charts:true};
 function ngBackground(w,now,wx,family,mode){
  const n=ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,n.theme||'color');colorStyle={accent:p[2],glass:n.glass!==false,glow:n.glow!==false,rings:n.rings!==false,charts:n.charts!==false};
  colorGradient(w,p);
- const size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['color2',mode,p,daylightBand(now,wx),weatherType(wx),n.decor!==false,n.wallpaper===true,n.wallpaperRev||0]);
+ const frame=motionFrame(now,n),size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['color3',mode,p,daylightBand(now,wx),weatherType(wx),n.decor!==false,n.wallpaper===true,n.wallpaperRev||0,frame]);
  try{const img=localFile('life_color_art_'+size+'.png'),meta=localFile('life_color_art_'+size+'.json');
  if(meta.fm.fileExists(meta.path)&&meta.fm.readString(meta.path)===key&&img.fm.fileExists(img.path)){try{w.backgroundImage=img.fm.readImage(img.path);return;}catch(_){}}
- const picture=(n.wallpaper?wallpaperArt(family):null)||coloredArt(now,wx,family,p,n.decor!==false,mode);
+ const picture=(n.wallpaper?wallpaperArt(family):null)||coloredArt(now,wx,family,p,n.decor!==false,mode,frame);
  w.backgroundImage=picture;try{if(meta.fm.fileExists(meta.path))meta.fm.remove(meta.path);img.fm.writeImage(img.path,picture);meta.fm.writeString(meta.path,key);}catch(_){}
  }catch(_){}
 }
-async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Color Edition','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты']);if(i<0)return;
+
+// A continuous preview runs only in an explicitly opened local WebView.
+// No external assets, no private profile, no requests from HTML.
+function liveSceneHTML(now,wx,p,animated=true){
+ const kind=weatherType(wx),phase=daylightBand(now,wx),night=['night','deepnight','evening'].includes(phase),cloudy=['clouds','rain','snow','fog','storm'].includes(kind),winter=p[3]==='snow'||p[3]==='festive';
+ const palette=p.slice(0,3).map(c=>colorHex(c)||'#203550');
+ const label={clear:'Ясно',clouds:'Облачно',rain:'Дождь',snow:'Снег',fog:'Туман',storm:'Гроза',unknown:'Нет данных о погоде'}[kind];
+ let seed=317;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+ const f=n=>Number(n).toFixed(2),parts=[];
+ if(!cloudy||kind==='clouds'){
+  const c=night?'#E7F1FF':'#FFD89B',cy=phase==='dawn'||phase==='sunset'?240:78;
+  parts.push('<g class="celestial"><circle cx="470" cy="'+cy+'" r="60" fill="'+c+'" opacity=".06"/><circle cx="470" cy="'+cy+'" r="45" fill="'+c+'" opacity=".12"/><circle cx="470" cy="'+cy+'" r="33" fill="'+c+'" opacity=".64"/>'+(night?'<circle cx="487" cy="'+(cy-12)+'" r="32" fill="'+palette[0]+'"/>':'')+'</g>');
+  if(night)for(let i=0;i<34;i++){parts.push('<circle class="star" style="animation-delay:-'+f(rand()*6)+'s" cx="'+f(rand()*600)+'" cy="'+f(rand()*210)+'" r="'+f(.7+rand()*1.8)+'" fill="#EEF6FF" opacity=".45"/>');}
+ }
+ if(cloudy)for(let i=0;i<6;i++){const x=i*120-80,y=36+rand()*130,dur=28+rand()*24;parts.push('<g class="cloud" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" opacity="'+(kind==='storm'?'.33':'.21')+'"><ellipse cx="'+f(x)+'" cy="'+f(y)+'" rx="66" ry="19" fill="#D6E6F4"/><ellipse cx="'+f(x+18)+'" cy="'+f(y-12)+'" rx="35" ry="25" fill="#EFF6FF"/><ellipse cx="'+f(x+54)+'" cy="'+f(y+4)+'" rx="38" ry="17" fill="#C5D8E9"/></g>');}
+ if(kind==='rain'||kind==='storm')for(let i=0;i<50;i++){const x=rand()*600,dur=.7+rand()*.55;parts.push('<path class="rain" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" d="M'+f(x)+' -14 l-5 18" stroke="#C1E8FF" stroke-width="1.5" opacity=".48"/>');}
+ if(kind==='snow'||winter)for(let i=0;i<48;i++){const x=rand()*600,dur=5+rand()*8;parts.push('<circle class="snow" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" cx="'+f(x)+'" cy="-6" r="'+f(1+rand()*2.1)+'" fill="#F1F8FF" opacity=".67"/>');}
+ if(kind==='fog')for(let i=0;i<5;i++)parts.push('<rect class="fog" x="-60" y="'+(70+i*48)+'" width="720" height="22" rx="11" fill="#EEF6FF" opacity=".07" style="animation-delay:-'+i*3+'s"/>');
+ if(kind==='storm')parts.push('<path d="M510 42 L466 112 L495 104 L451 180" fill="none" stroke="#E4D7FF" stroke-width="4" opacity=".53"/>');
+ if(p[3]==='heart')parts.push('<path class="celestial" d="M480 254 C440 221 431 201 450 188 Q469 174 480 195 Q495 174 514 188 C536 207 513 231 480 254Z" fill="'+palette[2]+'" opacity=".32"/>');
+ const style=animated?'':'*{animation:none!important}';
+ return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{margin:0;background:#101725;color:white;font:16px -apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:24px;box-sizing:border-box} .scene{width:100%;max-width:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 12px 36px #0005}svg{display:block;width:100%;height:auto}.copy{position:absolute;inset:20px;pointer-events:none}.tag{font-size:12px;letter-spacing:2px;color:'+palette[2]+'}h1{font-size:36px;margin:12px 0 3px}p{color:#d2dae8;font-size:13px;line-height:1.55}.cloud{animation:drift 35s linear infinite}.rain{animation:fall 1s linear infinite}.snow{animation:snowfall 8s linear infinite}.star{animation:twinkle 6s ease-in-out infinite}.celestial{animation:float 20s ease-in-out infinite}.fog{animation:mist 17s ease-in-out infinite}@keyframes drift{from{transform:translateX(-720px)}to{transform:translateX(720px)}}@keyframes fall{from{transform:translate(12px,-20px)}to{transform:translate(-80px,390px)}}@keyframes snowfall{from{transform:translate(0,-10px)}to{transform:translate(30px,390px)}}@keyframes twinkle{0%,100%{opacity:.16}50%{opacity:.7}}@keyframes float{0%,100%{transform:translate(-6px,0)}50%{transform:translate(10px,-7px)}}@keyframes mist{0%,100%{transform:translateX(-20px)}50%{transform:translateX(20px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}'+style+'</style></head><body><div class="scene"><svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+palette[0]+'"/><stop offset="100%" stop-color="'+palette[1]+'"/></linearGradient></defs><rect width="600" height="360" fill="url(#sky)"/>'+parts.join('')+'<path d="M0 310 L110 276 L228 319 L365 269 L490 313 L600 289 V360 H0Z" fill="#101A30" opacity=".5"/><path d="M0 337 L125 314 L245 344 L380 311 L600 335 V360 H0Z" fill="#080F1E" opacity=".55"/></svg><div class="copy"><div class="tag">LIFE FLOW · LIVE</div><h1>'+hm(now)+'</h1><p>'+label+' · '+(Number.isFinite(wx?.t)?temp(wx.t):'—')+'</p></div></div><p>Плавная анимация в предпросмотре. На домашнем экране кадры меняются только при обновлении виджета.</p></body></html>';
+}
+async function liveBackgroundPreview(){
+ const now=getNow(),wx=await getWeather(false),n=ngSettings(),mode=selectedMode(''),p=dynamicPalette(colorPalette(n,mode==='auto'?'dashboard':mode,now),now,wx,n.theme||'color');
+ const w=new WebView();await w.loadHTML(liveSceneHTML(now,wx,p,n.motion!==false&&n.decor!==false));await w.present();
+}
+
+async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Color Edition','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты','Живой предпросмотр']);if(i<0)return;
  if(i===0){const k=await ngChoose('Темы','Каждая тема сохраняется локально.',COLOR_KEYS.map(x=>COLOR_NAMES[x]));if(k>=0){if(COLOR_KEYS[k]==='custom'){await colorStudio();}else ngSave({theme:COLOR_KEYS[k]});}}
- else if(i===1)await colorStudio();else if(i===2)await colorWallpaperMenu();else if(i===3){const keys=['glass','glow','decor','rings','charts'],names=['Цветное стекло','Мягкое свечение','Декор / погода','Кольца прогресса','Мини-графики ПК'],j=await ngChoose('Эффекты','Можно отключить отдельные эффекты для экономии ресурсов.',keys.map((k,x)=>(n[k]!==false?'✓ ':'○ ')+names[x]));if(j>=0)ngSave({[keys[j]]:n[keys[j]]===false});}}}
+ else if(i===1)await colorStudio();else if(i===2)await colorWallpaperMenu();else if(i===4)await liveBackgroundPreview();else if(i===3){const keys=['glass','glow','decor','rings','charts','motion'],names=['Цветное стекло','Мягкое свечение','Декор / погода','Кольца прогресса','Мини-графики ПК','Движение фона'],j=await ngChoose('Эффекты','Можно отключить отдельные эффекты для экономии ресурсов.',keys.map((k,x)=>(n[k]!==false?'✓ ':'○ ')+names[x]));if(j>=0)ngSave({[keys[j]]:n[keys[j]]===false});}}}
 async function colorStudio(){const n=ngSettings(),p=colorPalette(n,'dashboard',getNow()),v=await ngInput('Color Studio','HEX-цвета. Яркие фоны автоматически затемняются для читаемости.',[['Верхний цвет',p[0]],['Нижний цвет',p[1]],['Акцент',p[2]]]);if(!v)return;const colors=v.map(colorHex);if(colors.some(x=>!x)){await notice('Некорректный цвет','Пример: #FF69B4');return;}ngSave({theme:'custom',customColors:colors});}
 function metricColor(v){return v>=85?C.red:v>=60?C.yellow:C.green;}
 function ringImage(value,color,size){const d=new DrawContext(),r=(size-5)/2,c=size/2;d.size=new Size(size,size);d.opaque=false;d.respectScreenScale=true;
@@ -583,7 +618,7 @@ return await ngControl();}
 async function lifeDiagnostics(){
  await loadSchedule();const now=getNow(),settings=lifeSettings(),n=ngSettings(),mode=selectedMode('');
  const [wx,pc]=await Promise.all([getWeather(true),lifePC(settings)]);
- await notice('Диагностика Life Flow',['Версия: 3.2.0','Режим: '+modeLabel(mode),'Погода: '+(wx?(wx.stale?'кэш':'доступна'):'нет связи'),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Карточки: '+ngCards(n).length,'Sandbox: '+(validSandboxToken(sbKey(SB_TOKEN))?'настроен (тестовый)':'не настроен'),'Обновление на экране зависит от iOS.'].join('\n'));
+ await notice('Диагностика Life Flow',['Версия: 3.2.1','Режим: '+modeLabel(mode),'Погода: '+(wx?(wx.stale?'кэш':'доступна'):'нет связи'),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Карточки: '+ngCards(n).length,'Sandbox: '+(validSandboxToken(sbKey(SB_TOKEN))?'настроен (тестовый)':'не настроен'),'Обновление на экране зависит от iOS.'].join('\n'));
 }
 async function lifePreview(){
  const choice=await ngChoose('Предпросмотр панели','Выбери размер.',['Малый','Средний','Большой']);if(choice<0)return;
@@ -595,7 +630,7 @@ async function lifePreview(){
 
 async function ngControl(){
  const items=[['Выбрать режим',()=>modeMenu('')],['Конструктор виджета',ngBuilder],['Темы и фон',ngTheme],['Love Flow',ngLove],['Задачи',ngTasks],['Копилка',ngGoals],['Focus Flow',ngFocusMenu],['Умное утро',async()=>{await loadSchedule();await ngMorningMenu(getNow(),await getWeather(false));}],['Life Assistant',async()=>{await loadSchedule();await ngDetail('assistant',getNow(),lifeSettings());}],['Предпросмотр панели',lifePreview],['Диагностика',lifeDiagnostics]];
- for(let j=0;j<20;j++){const i=await ngChoose('Life Flow 3.2 · Control Center','Локальные настройки.',items.map(x=>x[0]));if(i<0||i>=items.length)return;await items[i][1]();}
+ for(let j=0;j<20;j++){const i=await ngChoose('Life Flow 3.2.1 · Control Center','Локальные настройки.',items.map(x=>x[0]));if(i<0||i>=items.length)return;await items[i][1]();}
 }
 
 
@@ -647,7 +682,7 @@ function renderLife(now,mode,wx,tr,settings,events,pc,activity,family,override='
 async function lifeSetup(){const s=lifeSettings(),a=new Alert();a.title='Life Flow · настройки';a.message='ПК: локальный IP и токен из PC Bridge v2. Важная дата — необязательно, ГГГГ-ММ-ДД.';a.addTextField('IP ПК (с портом при необходимости)',s.pcHost||'');a.addSecureTextField('Токен ПК',s.pcToken||'');a.addTextField('Название события',s.eventName||'');a.addTextField('Дата события',s.eventDate||'');a.addAction('Сохранить');a.addCancelAction('Отмена');if(await a.presentAlert()!==0)return;const host=clean(a.textFieldValue(0)),token=clean(a.textFieldValue(1)),eventDate=clean(a.textFieldValue(3));if((host&&!validPC(host))||(host&&!token)||(eventDate&&!validDate(eventDate))){const e=new Alert();e.title='Проверь поля';e.message='Нужны локальный IPv4, токен и корректная дата.';e.addAction('OK');await e.presentAlert();return;}try{if(token)Keychain.set('life_flow_pc_token_v1',token);else if(Keychain.contains('life_flow_pc_token_v1'))Keychain.remove('life_flow_pc_token_v1');}catch(_){const e=new Alert();e.title='Не удалось сохранить токен';e.addAction('OK');await e.presentAlert();return;}delete s.pcToken;delete s.rustId;saveLocal(LIFE_FILE,{...s,pcHost:host,eventName:clean(a.textFieldValue(2)),eventDate});}
 async function calendarSetup(){const s=lifeSettings(),a=new Alert();a.title='Календарь iPhone';a.message='Life Flow читает названия и время событий локально, только после разрешения. Ничего не меняет.';a.addAction(s.calendar?'Выключить':'Включить');a.addCancelAction('Отмена');if(await a.presentAlert()!==0)return;const next={...s,calendar:!s.calendar};if(next.calendar)await lifeEvents(getNow(),next);delete next.pcToken;saveLocal(LIFE_FILE,next);}
 async function lifeDetail(mode,now,gps,settings){if(NG_MODES.includes(mode)){await ngDetail(mode,now,settings);return;}if(mode==='wallet'){await bankMenu();return;}if(mode==='food'){await foodMenu();return;}const place=lifePlace(mode,gps);if(place){await tramDetails('both',place,now,gpsLabel(gps));return;}if(mode==='school'){await classDetails('both',now);return;}if(mode==='home'){const pc=await lifePC(settings),activity=activityInfo(pc,now,settings),b=phoneBattery();await presentDetails('Домашний режим','Life Flow · локальные данные',`<section><h2>iPhone</h2>${b?b.level+'%':'Нет данных'}</section><section><h2>ПК</h2>${pc.ok?'CPU '+pc.cpu+'% · RAM '+pc.ram+'%'+(pc.gpuTemp!=null?' · GPU '+pc.gpuTemp+'°':''):pc.configured?'Нет связи с PC Bridge':'Не подключён'}</section><section><h2>Smart Activity · ${esc(activity.title)}</h2><div class="name">${esc(activity.name)}</div><div class="muted">${esc(activity.sub)}</div></section>${pc.ok?`<section><h2>Сеть и видеокарта</h2>↓ ${pc.rx??'—'} Мбит/с · ↑ ${pc.tx??'—'} Мбит/с<br>GPU ${pc.gpu??'—'}%</section>`:''}<div class="foot">Для настройки запусти Life Flow в Scriptable.</div>`);return;}const events=await lifeEvents(now,settings),tomorrow=plusDays(midnight(now),1),lessons=daySchedule(tomorrow,'9c'),rows=mode==='evening'?eventForTomorrow(now,events):events.rows;await presentDetails(MODES_LIFE[mode],dateText(now),`<section><h2>Отсчёты</h2>${countdowns(now,settings).map(e=>`<div class="item"><div class="num">${e.days} д.</div><div class="name">${esc(e.name)}</div></div>`).join('')}</section>${mode==='evening'?'<section><h2>Завтра · 9C</h2>'+ (lessons.map(l=>`<div class="item"><div class="num">${hm(l.start)}</div><div class="name">${esc(l.subj)}</div></div>`).join('')||'Уроков нет')+'</section>':''}<section><h2>Календарь</h2>${rows.map(e=>`<div class="item"><div class="num">${dateText(getNow(new Date(e.start)))}</div><div class="name">${esc(e.title)}<div class="muted">${e.allDay?'Весь день':hm(getNow(new Date(e.start)))}</div></div></div>`).join('')||(events.error?'Нет доступа':events.enabled?'Нет событий':'Календарь выключен')}</section>`);}
-async function lifeMenu(){const a=new Alert();a.title='Life Flow';a.message='Выбери действие. На главном экране режим меняется автоматически.';['Открыть текущий режим','Предпросмотр виджета','Настройки ПК / даты','Календарь iPhone','Разрешить GPS','Выбрать режим','Luminor · баланс','Фотодневник еды','Life Flow 3.2 · Control Center'].forEach(x=>a.addAction(x));a.addCancelAction('Закрыть');return await a.presentSheet();}
+async function lifeMenu(){const a=new Alert();a.title='Life Flow';a.message='Выбери действие. На главном экране режим меняется автоматически.';['Открыть текущий режим','Предпросмотр виджета','Настройки ПК / даты','Календарь iPhone','Разрешить GPS','Выбрать режим','Luminor · баланс','Фотодневник еды','Life Flow 3.2.1 · Control Center'].forEach(x=>a.addAction(x));a.addCancelAction('Закрыть');return await a.presentSheet();}
 function needsGPS(mode,now,me){if(mode==='morning'||mode==='travel')return true;if(mode!=='auto')return false;return now.getUTCHours()>=5&&now.getUTCHours()<20&&(me?.kind==='before'||me?.kind==='after');}
 function needsSchedule(mode,cards,details=false){return ['auto','morning','school','travel','evening','weekend','assistant','morningplan'].includes(mode)||(mode==='dashboard'&&(details||cards.some(k=>['tomorrow','assistant','morningplan'].includes(k))));}
 function needsPC(mode,cards){return mode==='home'||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music'));}
