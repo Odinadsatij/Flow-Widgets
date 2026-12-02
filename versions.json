@@ -2,10 +2,10 @@
   "schema": 1,
   "widgets": {
     "life": {
-      "version": "3.0.0",
+      "version": "3.0.1",
       "file": "Life_Flow.js",
-      "sha256": "18e8d5a87d928259e9186a084ef8017495c8300fca2a8ba5e17391dd57e535a9",
-      "notes": "Next Gen: Dashboard Builder, Love Flow, задачи, копилка, Focus, Smart Morning, локальные подсказки, музыка ПК, итоги дня, темы и Control Center."
+      "sha256": "429cc22bb5e401945822e890a2c73a97e2f9bd95af34ab4eb207a59c2eeda527",
+      "notes": "Оптимизация: GPS и загрузка расписания по необходимости, кэш расписания и погодного фона, запросы только для видимых карточек, адаптивное обновление."
     },
     "school": {
       "version": "16.4.0",
