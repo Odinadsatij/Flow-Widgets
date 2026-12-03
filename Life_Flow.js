@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD life 5.0.1
-// Life Flow v2.3.1 Sandbox wallet, Food Diary and Mode Switch — standalone Scriptable widget
+// FLOW-PAYLOAD life 5.1.0
+// Life Flow 5.1 — Today and Weather Diagnostics. Scriptable payload loaded with FLOW_PROFILE.
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -128,9 +128,25 @@ async function getTransit(place,now,force=false) { if(!place)return null;
 }
 function weatherIcon(code,day) { if(!Number.isFinite(code))return "thermometer";if(code===0)return day?"sun.max.fill":"moon.stars.fill";if(code<=2)return day?"cloud.sun.fill":"cloud.moon.fill";if(code===3)return "cloud.fill";if(code===45||code===48)return "cloud.fog.fill";if(code>=95)return "cloud.bolt.rain.fill";if((code>=71&&code<=77)||code===85||code===86)return "cloud.snow.fill";return "cloud.rain.fill"; }
 function temp(v) { return Number.isFinite(v)?`${v>=0?"+":""}${Math.round(v)}°`:"—"; }
-async function getWeather(force=false) { const file="school_lite_weather_v2.json", cache=readLocal(file), age=Date.now()-cache?.ts;
-  if(!force&&Number.isFinite(cache?.data?.t)&&age>=0&&age<15*MIN)return {...cache.data,stale:false};
-  try { const req=new Request("https://api.open-meteo.com/v1/forecast?latitude="+encodeURIComponent(FLOW_PROFILE.weatherLat)+"&longitude="+encodeURIComponent(FLOW_PROFILE.weatherLon)+"&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=sunrise,sunset&forecast_days=2&timezone=Europe%2FRiga"); req.timeoutInterval=5; const response=await req.loadJSON(), x=response.current; if(!Number.isFinite(x?.temperature_2m))throw new Error("weather"); const data={t:x.temperature_2m,feels:x.apparent_temperature,code:Number.isFinite(x.weather_code)?x.weather_code:null,day:x.is_day,sun:list(response.daily?.time).map((date,i)=>({date,rise:response.daily.sunrise?.[i],set:response.daily.sunset?.[i]}))};saveLocal(file,{ts:Date.now(),data});return data; } catch (_) { return Number.isFinite(cache?.data?.t)&&age>=0&&age<180*MIN?{...cache.data,stale:true}:null; }
+let weatherRead={source:'none',time:null,observed:null,reason:''};
+const WEATHER_CODES=new Set([0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81,82,85,86,95,96,99]);
+function isWeatherCode(code){return WEATHER_CODES.has(code);}
+async function getWeather(force=false){
+ const file='school_lite_weather_v2.json',cache=readLocal(file),now=Date.now(),age=now-cache?.ts;
+ const usable=Number.isFinite(cache?.data?.t)&&isWeatherCode(cache.data.code)&&age>=0;
+ if(!force&&usable&&age<15*MIN){weatherRead={source:'cache',time:cache.ts,observed:cache.data.observed,reason:''};return {...cache.data,stale:false};}
+ let reason='Нет ответа от сервиса погоды';
+ try{
+  const req=new Request('https://api.open-meteo.com/v1/forecast?latitude='+encodeURIComponent(FLOW_PROFILE.weatherLat)+'&longitude='+encodeURIComponent(FLOW_PROFILE.weatherLon)+'&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=sunrise,sunset&forecast_days=2&timezone=Europe%2FRiga');req.timeoutInterval=5;
+  const response=await req.loadJSON(),x=response?.current;
+  if(!Number.isFinite(x?.temperature_2m)||!isWeatherCode(x?.weather_code)){reason='Сервис не прислал температуру или корректный код погоды';throw Error('invalid weather');}
+  const observed=typeof x.time==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x.time)?x.time:null;
+  const data={t:x.temperature_2m,feels:x.apparent_temperature,code:x.weather_code,day:x.is_day,observed,sun:list(response.daily?.time).map((date,i)=>({date,rise:response.daily.sunrise?.[i],set:response.daily.sunset?.[i]}))};
+  const time=Date.now();saveLocal(file,{ts:time,data});weatherRead={source:'live',time,observed,reason:''};return data;
+ }catch(_){
+  if(usable&&Date.now()-cache.ts<180*MIN){weatherRead={source:'stale',time:cache.ts,observed:cache.data.observed,reason};return {...cache.data,stale:true};}
+  weatherRead={source:'none',time:usable?cache.ts:null,observed:null,reason:reason+(usable?'; кэш старше 3 часов':'; свежего кэша нет')};return null;
+ }
 }
 // Compact Liquid Glass UI: no nested, tall panels in the medium family.
 const C={white:'#F8FAFF',muted:'#DCE6F3',soft:'#BCCBDD',blue:'#A5D1FF',pink:'#FFB9DF',green:'#98F0C3',yellow:'#FFE1A0',orange:'#FFD08D',red:'#FF9BA5',panel:'#FFFFFF'};
@@ -266,8 +282,8 @@ async function tramDetails(route,place,now,source=""){
 
 // Life Flow settings are separate from School Flow. No personal coordinates are saved.
 const LIFE_FILE='life_flow_settings_v1.json';
-const MODES_LIFE={morning:'Доброе утро',school:'Учебный день',travel:'Пора домой',home:'Домашний режим',evening:'Планы на завтра',weekend:'Свободный день',wallet:'Мои деньги',food:'Фотодневник еды',dashboard:'Моя панель',love:'Love Flow',tasks:'Мои задачи',goals:'Копилка',focus:'Focus Flow',assistant:'Life Assistant',morningplan:'Умное утро'};
-const ICONS_LIFE={morning:'sunrise.fill',school:'book.fill',travel:'tram.fill',home:'house.fill',evening:'moon.stars.fill',weekend:'calendar',wallet:'creditcard.fill',food:'fork.knife',dashboard:'square.grid.2x2.fill',love:'heart.fill',tasks:'checklist',goals:'banknote.fill',focus:'timer',assistant:'sparkles',morningplan:'sunrise.fill'};
+const MODES_LIFE={morning:'Доброе утро',school:'Учебный день',travel:'Пора домой',home:'Домашний режим',evening:'Планы на завтра',weekend:'Свободный день',wallet:'Мои деньги',food:'Фотодневник еды',dashboard:'Моя панель',today:'Сегодня',love:'Love Flow',tasks:'Мои задачи',goals:'Копилка',focus:'Focus Flow',assistant:'Life Assistant',morningplan:'Умное утро'};
+const ICONS_LIFE={morning:'sunrise.fill',school:'book.fill',travel:'tram.fill',home:'house.fill',evening:'moon.stars.fill',weekend:'calendar',wallet:'creditcard.fill',food:'fork.knife',dashboard:'square.grid.2x2.fill',today:'calendar',love:'heart.fill',tasks:'checklist',goals:'banknote.fill',focus:'timer',assistant:'sparkles',morningplan:'sunrise.fill'};
 function lifeSettings(){const s=obj(readLocal(LIFE_FILE));try{if(Keychain.contains('life_flow_pc_token_v1'))s.pcToken=Keychain.get('life_flow_pc_token_v1');}catch(_){}return s;}
 function nearestLife(location){const n=nearestStop(location);if(!n)return null;return {...n,near:distanceToStop(location.latitude,location.longitude,PLACES[n.key])<=650&&!n.approx};}
 async function lifeGPS(force=false){const file='life_flow_zone_v1.json',cached=readLocal(file),age=Date.now()-cached?.ts,valid=cached&&has(PLACES,cached.key)&&age>=0&&age<5*MIN;if(!force&&valid&&age<60e3)return {...cached,source:'cache'};let t;try{Location.setAccuracyToHundredMeters();const p=await Promise.race([Location.current(),new Promise(r=>{t=Timer.schedule(4,false,()=>r(null));})]);const n=nearestLife(p);if(n){const data={...n,ts:Date.now()};saveLocal(file,data);return {...data,source:'gps'};}}catch(_){}finally{try{t?.invalidate();}catch(_){}}return valid?{...cached,source:'cache'}:null;}
@@ -304,7 +320,7 @@ function activityInfo(pc,now,settings){
 function phoneBattery(){try{const b=Device.batteryLevel();return Number.isFinite(b)&&b>=0&&b<=1?{level:Math.round(b*100),charging:Device.isCharging()}:null;}catch(_){return null;}}
 
 const MODE_FILE='life_flow_mode_v1.json', FOOD_FILE='life_flow_food_v1.json', BANK_KEY='life_flow_luminor_balance_v1';
-const MODE_ORDER=['auto','dashboard','morning','school','travel','home','evening','weekend','wallet','food','love','tasks','goals','focus','assistant','morningplan'];
+const MODE_ORDER=['auto','dashboard','today','morning','school','travel','home','evening','weekend','wallet','food','love','tasks','goals','focus','assistant','morningplan'];
 const modeLabel=k=>k==='auto'?'Автоматически':MODES_LIFE[k]||'Автоматически';
 function canonicalMode(v){return v==='music'?'home':v==='recap'?'tasks':v;}
 function selectedMode(param){const v=canonicalMode((readLocal(MODE_FILE)||readLocal('life_flow5_beta_mode_v1.json'))?.mode),p=canonicalMode(param);return MODE_ORDER.includes(v)?v:MODE_ORDER.includes(p)?p:'auto';}
@@ -380,9 +396,9 @@ function modeButton(p,family){return lifeControl(p,family,'life.mode.next','См
 
 const NG_FILE='life_flow_nextgen_v1.json';
 const NG_MODES=['dashboard','love','tasks','goals','focus','assistant','morningplan'];
-const NG_CARDS=['pc','love','tasks','goals','tomorrow','focus','assistant','battery','music','morningplan'];
-const NG_NAMES={pc:'ПК',love:'Love Flow',tasks:'Задачи',goals:'Копилка',tomorrow:'Завтра',focus:'Focus',assistant:'Подсказки',battery:'iPhone',music:'Музыка',morningplan:'Умное утро'};
-const NG_DEFAULT=['pc','love','tasks','tomorrow','goals','focus'];
+const NG_CARDS=['today','pc','love','tasks','goals','tomorrow','focus','assistant','battery','music','morningplan'];
+const NG_NAMES={today:'Сегодня',pc:'ПК',love:'Love Flow',tasks:'Задачи',goals:'Копилка',tomorrow:'Завтра',focus:'Focus',assistant:'Подсказки',battery:'iPhone',music:'Музыка',morningplan:'Умное утро'};
+const NG_DEFAULT=['today','pc','love','tasks','tomorrow','goals','focus'];
 
 function ngSettings(){return obj(readLocal(NG_FILE));}
 function ngSave(patch){const next={...ngSettings(),...patch};const f=localFile(NG_FILE);f.fm.writeString(f.path,JSON.stringify(next));return next;}
@@ -394,11 +410,57 @@ function ngTaskRows(n=ngSettings()){return list(n.tasks).filter(x=>x&&typeof x.i
 function ngTaskStats(n,now){const rows=ngTaskRows(n),today=ymd(now);return {open:rows.filter(x=>!x.done),done:rows.filter(x=>x.done&&Number.isFinite(x.finished)&&ymd(getNow(new Date(x.finished)))===today).length,total:rows.length};}
 async function ngInput(title,message,fields){const a=new Alert();a.title=title;a.message=message;for(const [label,value] of fields)a.addTextField(label,String(value??''));a.addAction('Сохранить');a.addCancelAction('Отмена');return await a.presentAlert()===0?fields.map((_,i)=>clean(a.textFieldValue(i))):null;}
 async function ngChoose(title,message,options){const a=new Alert();a.title=title;a.message=message;options.forEach(x=>a.addAction(x));a.addCancelAction('Закрыть');return await a.presentSheet();}
-async function ngTasks(){for(let step=0;step<30;step++){const n=ngSettings(),rows=ngTaskRows(n),display=rows.slice(0,25),stats=ngTaskStats(n,getNow()),i=await ngChoose('Task Flow','Сегодня выполнено: '+stats.done+' · Осталось: '+stats.open.length+'. Нажми задачу для редактирования.',['＋ Новая задача','Удалить выполненные',...display.map(x=>(x.done?'✓ ':'○ ')+x.name)]);
- if(i<0)return;if(i===0){if(rows.length>=100){await notice('Список заполнен','Удали выполненные задачи.');continue;}const v=await ngInput('Новая задача','', [['Название','']]);if(v?.[0])ngSave({tasks:[{id:String(Date.now())+'-'+Math.random().toString(36).slice(2,8),name:v[0].slice(0,100),done:false,created:Date.now()},...rows]});}
- else if(i===1){const ok=await ngChoose('Удалить выполненные?','Незавершённые останутся.',['Удалить']);if(ok===0)ngSave({tasks:rows.filter(x=>!x.done)});}
- else {const x=display[i-2];if(!x)continue;const a=await ngChoose(x.name,x.done?'Выполнена':'В процессе',[x.done?'Вернуть в список':'Отметить выполненной','Переименовать','Удалить']);if(a===0)ngSave({tasks:rows.map(y=>y.id===x.id?{...y,done:!x.done,finished:x.done?null:Date.now()}:y)});else if(a===1){const v=await ngInput('Название задачи','',[['Название',x.name]]);if(v?.[0])ngSave({tasks:rows.map(y=>y.id===x.id?{...y,name:v[0].slice(0,100)}:y)});}else if(a===2)ngSave({tasks:rows.filter(y=>y.id!==x.id)});}
-}}
+// A deadline is a Riga local date/time; old rows without it remain valid.
+function todayDue(raw){
+ const m=clean(raw).match(/^(\d{4}-\d{2}-\d{2})(?:[ T]([01]\d|2[0-3]):([0-5]\d))?$/);
+ if(!m||!validDate(m[1]))return null;
+ const time=m[2]===undefined?'':m[2]+':'+m[3];
+ return {date:m[1],time,ts:Date.parse(m[1]+'T'+(time||'23:59')+':00Z')+(time?0:MIN-1),value:m[1]+(time?' '+time:'')};
+}
+function todayTask(n){
+ return ngTaskRows(n).filter(x=>!x.done).map(x=>({task:x,due:todayDue(x.deadline)}))
+  .filter(x=>x.due).sort((a,b)=>a.due.ts-b.due.ts)[0]||null;
+}
+function todayDueLabel(due,now){
+ const day=due.date===ymd(now)?'сегодня':due.date===ymd(plusDays(now,1))?'завтра':due.date.slice(8,10)+'.'+due.date.slice(5,7)+(due.date.slice(0,4)!==ymd(now).slice(0,4)?'.'+due.date.slice(0,4):'');
+ return day+(due.time?' '+due.time:'');
+}
+function todayDeadlineValue(raw){
+ const due=todayDue(raw);
+ return due?due.value:raw?'':null;
+}
+async function ngTasks(){
+ for(let step=0;step<30;step++){
+  const n=ngSettings(),rows=ngTaskRows(n),display=rows.slice(0,25),now=getNow(),stats=ngTaskStats(n,now);
+  const i=await ngChoose('Task Flow','Сегодня выполнено: '+stats.done+' · Осталось: '+stats.open.length+'. Нажми задачу для редактирования.',
+   ['＋ Новая задача','Удалить выполненные',...display.map(x=>{const due=todayDue(x.deadline);return (x.done?'✓ ':due&&due.ts<+now?'! ':'○ ')+x.name+(due?' · '+todayDueLabel(due,now):'');})]);
+  if(i<0)return;
+  if(i===0){
+   if(rows.length>=100){await notice('Список заполнен','Удали выполненные задачи.');continue;}
+   const v=await ngInput('Новая задача','Дедлайн необязателен. Пример: 2026-12-10 18:00. Можно указать только дату.',[['Название',''],['Дедлайн (необязательно)','']]);
+   if(!v?.[0])continue;
+   const deadline=todayDeadlineValue(v[1]);
+   if(deadline===''){await notice('Проверь дедлайн','Формат: ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ. Задача ещё не сохранена.');continue;}
+   ngSave({tasks:[{id:String(Date.now())+'-'+Math.random().toString(36).slice(2,8),name:v[0].slice(0,100),done:false,created:Date.now(),deadline},...rows]});
+  }else if(i===1){
+   if(await ngChoose('Удалить выполненные?','Незавершённые останутся.',['Удалить'])===0)ngSave({tasks:rows.filter(x=>!x.done)});
+  }else{
+   const x=display[i-2];if(!x)continue;
+   const due=todayDue(x.deadline);
+   const a=await ngChoose(x.name,(x.done?'Выполнена':'В процессе')+(due?' · Дедлайн '+todayDueLabel(due,now):''),[x.done?'Вернуть в список':'Отметить выполненной','Переименовать','Изменить дедлайн','Удалить']);
+   const patch=values=>ngSave({tasks:rows.map(y=>y.id===x.id?{...y,...values}:y)});
+   if(a===0)patch({done:!x.done,finished:x.done?null:Date.now()});
+   else if(a===1){const v=await ngInput('Название задачи','',[['Название',x.name]]);if(v?.[0])patch({name:v[0].slice(0,100)});}
+   else if(a===2){
+    const v=await ngInput('Дедлайн','Пример: 2026-12-10 18:00. Оставь пустым, чтобы убрать срок.',[['ГГГГ-ММ-ДД ЧЧ:ММ',due?.value||'']]);
+    if(!v)continue;
+    const deadline=todayDeadlineValue(v[0]);
+    if(deadline==='')await notice('Проверь дедлайн','Введи корректную дату и время по Риге.');
+    else patch({deadline});
+   }else if(a===3)ngSave({tasks:rows.filter(y=>y.id!==x.id)});
+  }
+ }
+}
 function ngGoal(n){const g=obj(n.goal);return Number.isSafeInteger(g.target)&&g.target>0&&Number.isSafeInteger(g.saved)&&g.saved>=0?g:null;}
 async function ngGoals(){const n=ngSettings(),g=ngGoal(n),i=await ngChoose('Money Goals',g?g.name+' · '+eur(g.saved/100)+' / '+eur(g.target/100):'Личная копилка. Не банковский счёт.',['Настроить цель','Обновить накопленное','Удалить цель']);if(i===0){const v=await ngInput('Копилка','Введи суммы в евро. Оплачивать ничего не нужно.',[['На что копим',g?.name||''],['Цель',g?g.target/100:''],['Уже накоплено',g?g.saved/100:0]]);if(!v)return;const target=ngMoney(v[1]),saved=ngMoney(v[2]);if(!v[0]||target===null||target<=0||saved===null){await notice('Проверь поля','Цель должна быть больше нуля.');return;}ngSave({goal:{name:v[0].slice(0,80),target,saved}});}
 else if(i===1&&g){const v=await ngInput('Накоплено','Укажи новую общую сумму.',[['EUR',g.saved/100]]);if(v){const saved=ngMoney(v[0]);if(saved===null)await notice('Некорректная сумма','Пример: 25,50');else ngSave({goal:{...g,saved}});}}
@@ -453,7 +515,7 @@ function colorPalette(n,mode,now){const t=n.theme||'color';let p=t==='color'?COL
 function colorDims(family){return family==='small'?[360,360]:family==='large'||family==='extraLarge'?[600,620]:[600,286];}
 
 function weatherType(wx){
- if(!wx||!Number.isFinite(wx.code))return 'unknown';const c=wx.code;
+ if(!isWeatherCode(wx?.code))return 'unknown';const c=wx.code;
  if(c===45||c===48)return 'fog';if(c>=95)return 'storm';
  if((c>=71&&c<=77)||c===85||c===86)return 'snow';
  if((c>=51&&c<=67)||(c>=80&&c<=82))return 'rain';
@@ -478,6 +540,24 @@ function motionWrap(x,span){return ((x%span)+span)%span;}
 function motionPoint(x,y,W,H,frame,speed,drift=0){return [motionWrap(x+frame*drift,W),motionWrap(y+frame*speed,H)];}
 function motionWave(frame,offset=0){return Math.sin((frame+offset)*Math.PI/60);}
 
+
+function paintPrecip(d,W,H,kind,frame,rich){
+ if(!['rain','snow','storm'].includes(kind))return;
+ let seed=kind==='snow'?117:317;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const rain=kind!=='snow',count=(rich?70:48)+(W>400?14:0),scale=Math.min(W,H)/300;
+ const line=(x,y,x2,y2,c,a,w)=>{const p=new Path();p.move(new Point(x,y));p.addLine(new Point(x2,y2));d.addPath(p);d.setStrokeColor(new Color(c,a));d.setLineWidth(w);d.strokePath();};
+ for(let i=0;i<count;i++){
+  const edge=i%4<2,base=edge?(i%2?(0.83+rand()*.16):rand()*.17):rand();
+  const [x,y]=motionPoint(base*W,rand()*H,W,H,frame,rain?15+i%4*3:2+i%4,edge?0:rain?-3:.6);
+  if(rain){const len=(14+rand()*22)*scale,dx=len*.40,w=(1.9+rand()*2.2)*scale;
+   if(edge)line(x,y,x-dx,y+len,'#588CC2',.29,w+2.6*scale);
+   line(x,y,x-dx,y+len,'#C9ECFF',edge?.68:.27,w);
+  }else{const r=(2.7+rand()*5.6)*scale;
+   d.setFillColor(new Color('#F1FAFF',edge?.82:.37));d.fillEllipse(new Rect(x-r/2,y-r/2,r,r));
+   if(edge&&i%8===0){line(x-r,y,x+r,y,'#EAF6FF',.52,1.3*scale);line(x,y-r,x,y+r,'#EAF6FF',.52,1.3*scale);}
+  }
+ }
+}
 
 /* Atmospheric scene renderer. One bounded bitmap per widget family, no remote art. */
 function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0,density='cinema'){
@@ -508,8 +588,7 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0,density=
   for(let i=0;i<n;i++){const scale=.7+rand()*.65,x=motionWrap((i+.3)*W/n+frame*(i%2?1.4:2.1),W+180)-135,y=H*(.07+rand()*.36)+H*.018*motionWave(frame,i*15),a=kind==='storm'?.20:kind==='fog'?.11:kind==='rain'?.19:.15;
    dot(x+6,y+10,156*scale,34*scale,'#0B162D',a*.9);dot(x,y,142*scale,34*scale,'#B3CBE1',a);dot(x+20*scale,y-16*scale,75*scale,49*scale,'#DAE8F4',a);dot(x+65*scale,y+3*scale,83*scale,30*scale,'#D6E4F1',a);}
  }
- if(kind==='rain'||kind==='storm')for(let i=0;i<(rich?108:48);i++){const [x,y]=motionPoint(rand()*W,rand()*H,W,H,frame,18+i%4*3,-4);const len=13+i%5*4;draw([[x,y],[x-6-i%3,y+len]],'#BDE6FF',(rich?.31:.21)+(i%4)*.04,1.6+i%3*.45);}
- if(kind==='snow'||winter)for(let i=0;i<(kind==='snow'?(rich?83:40):20);i++){const [x,y]=motionPoint(rand()*W+6*motionWave(frame,i*9),rand()*H,W,H,frame,2+i%4,.6),r=1.5+rand()*3.5;dot(x,y,r,r,'#F1F8FF',.36+rand()*.26);if(rich&&i%19===0){draw([[x-3,y+r/2],[x+r+3,y+r/2]],'#E7F5FF',.25,1);draw([[x+r/2,y-3],[x+r/2,y+r+3]],'#E7F5FF',.25,1);}}
+ if(winter&&kind!=='snow')for(let i=0;i<20;i++){const [x,y]=motionPoint(rand()*W,rand()*H,W,H,frame,2+i%4,.6),r=1.5+rand()*2.5;dot(x,y,r,r,'#F1F8FF',.27+rand()*.25);}
  if(kind==='fog')for(let i=0;i<7;i++){const y=H*(.17+i*.10)+H*.02*motionWave(frame,i*15);dot(-W*.14,y,W*1.26,H*.13,'#EFF5FA',.043);}
  if(kind==='storm'){const pts=[[W*.88,H*.13],[W*.82,H*.32],[W*.88,H*.29],[W*.80,H*.47]];draw(pts,'#C6B3FF',.16,9);draw(pts,'#E7D7FF',.64,2.1);draw([[W*.83,H*.35],[W*.90,H*.39],[W*.92,H*.46]],'#D7CBFF',.27,1);}
  // Layered horizon and mode silhouettes remain behind the glass cards.
@@ -520,6 +599,7 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0,density=
  if(p[3]==='waves'||p[3]==='orbit')for(let j=0;j<3;j++){const pts=[];for(let i=0;i<=32;i++)pts.push([i*W/32,H*(.68+j*.095)+Math.sin(i*.26+j*.5+frame*Math.PI/60)*H*.045]);draw(pts,p[2],.09,1.4);}
  if(mode==='love'||p[3]==='heart'){for(let j=0;j<(rich?3:1);j++){const pts=[],x=W*(.83-j*.16),y=H*(.65+j*.10),r=H*(.055-j*.009);for(let i=0;i<=48;i++){const t=i*2*Math.PI/48;pts.push([x+r*.85*Math.pow(Math.sin(t),3),y-r*.052*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]);}draw(pts,p[2],.13+j*.03,1,true);draw(pts,p[2],.37,1.5);}}
  if(p[3]==='festive')for(let i=0;i<11;i++){const x=10+i*(W-20)/10,y=7+6*Math.sin(i*.6);glow(x,y,3,i%2?p[2]:'#A9F4C9',.035);dot(x-2,y-2,4,4,i%2?p[2]:'#A9F4C9',.6);}
+ paintPrecip(d,W,H,kind,frame,rich);
  // Top scrim preserves text readability on bright scenes.
  for(let y=0;y<Math.min(66,H*.25);y+=4)rect(0,y,W,4,'#080F20',.18*(1-y/Math.min(66,H*.25)));
  return d.getImage();
@@ -531,7 +611,7 @@ async function colorWallpaperMenu(){const f=colorWallpaperFile(),n=ngSettings(),
  if(i===0){try{const im=await Photos.fromLibrary();if(!im)return;const k=Math.min(1,900/Math.max(im.size.width,im.size.height)),W=Math.max(1,Math.round(im.size.width*k)),H=Math.max(1,Math.round(im.size.height*k)),d=new DrawContext();d.size=new Size(W,H);d.respectScreenScale=false;d.opaque=true;d.drawImageInRect(im,new Rect(0,0,W,H));f.fm.writeImage(f.path,d.getImage());ngSave({wallpaper:true,wallpaperRev:Date.now()});}catch(_){await notice('Не удалось сохранить','Проверь доступ к фото.');}}
  else if(i===1){if(!f.fm.fileExists(f.path)&&!n.wallpaper){await notice('Нет фото','Сначала выбери фотографию.');return;}ngSave({wallpaper:!n.wallpaper});}
  else if(i===2&&await ngChoose('Удалить фон?','Другие фото не затрагиваются.',['Удалить'])===0){if(f.fm.fileExists(f.path))f.fm.remove(f.path);ngSave({wallpaper:false,wallpaperRev:Date.now()});}}
-function wallpaperArt(family){const f=colorWallpaperFile();if(!f.fm.fileExists(f.path))return null;const im=f.fm.readImage(f.path),[W,H]=colorDims(family),scale=Math.max(W/im.size.width,H/im.size.height),d=new DrawContext();d.size=new Size(W,H);d.opaque=true;d.respectScreenScale=false;const iw=im.size.width*scale,ih=im.size.height*scale;d.drawImageInRect(im,new Rect((W-iw)/2,(H-ih)/2,iw,ih));d.setFillColor(new Color('#080B18',.76));d.fillRect(new Rect(0,0,W,H));return d.getImage();}
+function wallpaperArt(family,kind='unknown',frame=0,decor=true,rich=true){const f=colorWallpaperFile();if(!f.fm.fileExists(f.path))return null;const im=f.fm.readImage(f.path),[W,H]=colorDims(family),scale=Math.max(W/im.size.width,H/im.size.height),d=new DrawContext();d.size=new Size(W,H);d.opaque=true;d.respectScreenScale=false;const iw=im.size.width*scale,ih=im.size.height*scale;d.drawImageInRect(im,new Rect((W-iw)/2,(H-ih)/2,iw,ih));d.setFillColor(new Color('#080B18',.76));d.fillRect(new Rect(0,0,W,H));if(decor)paintPrecip(d,W,H,kind,frame,rich);return d.getImage();}
 let colorStyle={accent:'#A5D1FF',glass:true,glow:true,rings:true,charts:true};
 
 // An opaque backgroundGradient is painted above backgroundImage in Scriptable.
@@ -539,28 +619,28 @@ let colorStyle={accent:'#A5D1FF',glass:true,glow:true,rings:true,charts:true};
 function ngBackground(w,now,wx,family,mode,sample=false){
  const n=sample?{...ngSettings(),wallpaper:false,decor:true,scene:'cinema',motion:false}:ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,n.theme||'color');
  colorStyle={accent:p[2],glass:n.glass!==false,glow:n.glow!==false,rings:n.rings!==false,charts:n.charts!==false,compact:n.density==='compact',scene:n.scene==='minimal'?'minimal':'cinema'};
- const frame=motionFrame(now,n),size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['cinema501',mode,p,daylightBand(now,wx),weatherType(wx),n.decor!==false,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
- let img=null,meta=null,picture=null,source='scene';
+ const kind=weatherType(wx),decor=n.decor!==false,precip=['rain','snow','storm'].includes(kind),frame=motionFrame(now,precip&&n.wallpaper?{...n,wallpaper:false}:n);
+ const size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['cinema510',mode,p,daylightBand(now,wx),kind,decor,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
+ let img=null,meta=null,picture=null,source='scene',reason='',viaCache=false;
+ const result=()=>({source,weather:kind,reason,viaCache,decor,effect:decor&&source!=='gradient'&&precip?kind:null});
+ const valid=im=>im?.size?.width>0&&im?.size?.height>0;
  if(!sample)try{
   img=localFile('life5_art_'+size+'.png');meta=localFile('life5_art_'+size+'.json');
   if(meta.fm.fileExists(meta.path)&&meta.fm.readString(meta.path)===key&&img.fm.fileExists(img.path)){
    picture=img.fm.readImage(img.path);
-   if(picture&&picture.size&&picture.size.width>0&&picture.size.height>0){w.backgroundImage=picture;return {source:'cache',weather:weatherType(wx)};}
-   picture=null;
+   if(valid(picture)){w.backgroundImage=picture;source=n.wallpaper?'photo':'scene';viaCache=true;return result();}
+   picture=null;reason='Повреждён кэш изображения, фон пересоздан';
   }
- }catch(e){picture=null;console.warn('Life Flow background cache read failed');}
+ }catch(_){picture=null;reason='Кэш изображения недоступен, фон пересоздан';}
+ let photoFailed=false;
  try{
-  if(n.wallpaper){try{picture=wallpaperArt(family);if(picture)source='photo';}catch(_){picture=null;}}
-  if(!picture){picture=coloredArt(now,wx,family,p,n.decor!==false,mode,frame,colorStyle.scene);source='scene';}
-  if(!picture||!picture.size||!(picture.size.width>0&&picture.size.height>0))throw Error('empty image');
+  if(n.wallpaper){try{picture=wallpaperArt(family,kind,frame,decor,colorStyle.scene!=='minimal');}catch(_){picture=null;}if(valid(picture))source='photo';else{picture=null;photoFailed=true;reason='Фото фона не найдено или не открывается';}}
+  if(!picture)picture=coloredArt(now,wx,family,p,decor,mode,frame,colorStyle.scene);
+  if(!valid(picture))throw Error('empty image');
   w.backgroundImage=picture;
- }catch(e){
-  console.warn('Life Flow background render failed: '+String(e?.message||e).slice(0,120));
-  colorGradient(w,p);
-  return {source:'gradient',weather:weatherType(wx)};
- }
- if(img&&meta){try{if(meta.fm.fileExists(meta.path))meta.fm.remove(meta.path);img.fm.writeImage(img.path,picture);meta.fm.writeString(meta.path,key);}catch(_){console.warn('Life Flow background cache write failed');}}
- return {source,weather:weatherType(wx)};
+ }catch(_){colorGradient(w,p);source='gradient';reason=(photoFailed?reason+'; ':'')+'Не удалось отрисовать фоновое изображение';return result();}
+ if(img&&meta&&!photoFailed){try{if(meta.fm.fileExists(meta.path))meta.fm.remove(meta.path);img.fm.writeImage(img.path,picture);meta.fm.writeString(meta.path,key);}catch(_){if(!reason)reason='Не удалось сохранить кэш фона';}}
+ return result();
 }
 
 // A continuous preview runs only in an explicitly opened local WebView.
@@ -626,16 +706,34 @@ async function ngDetail(mode,now,settings){if(mode==='love')return await ngLove(
 return await ngControl();}
 
 
+const WEATHER_DIAG_FILE='life5_weather_diagnostics_v1.json';
+function rememberWidgetWeather(family,mode,wx,bg){
+ const all=obj(readLocal(WEATHER_DIAG_FILE));
+ saveLocal(WEATHER_DIAG_FILE,{...all,[family]:{rendered:Date.now(),mode,background:bg,code:wx?.code??null,t:wx?.t??null,weatherRead:{...weatherRead}}});
+}
+function weatherDiagTime(ts){if(!Number.isFinite(ts))return '—';const d=getNow(new Date(ts));return dateText(d)+' '+hm(d);}
+function weatherDiagLines(row){
+ const bg=obj(row.background),read=obj(row.weatherRead),data={code:row.code,t:row.t};
+ const source={scene:'сцена',photo:'фото',gradient:'запасной градиент'}[bg.source]||'—';
+ const observed=isWeatherCode(row.code)?weatherLabel(data)+' · '+temp(row.t)+' · код '+row.code:'нет данных';
+ const weatherSource={live:'сервис',cache:'свежий кэш',stale:'устаревший кэш',none:'нет данных'}[read.source]||'—';
+ const reasons=[read.reason,bg.reason,bg.decor===false?'эффекты выключены в настройках':null].filter(Boolean);
+ const stamp=typeof read.observed==='string'?read.observed.slice(8,10)+'.'+read.observed.slice(5,7)+' '+read.observed.slice(11,16):null;
+ const effect={rain:'дождь',snow:'снег',storm:'гроза'}[bg.effect]||'нет осадков на фоне';
+ return ['Погода: '+observed+' ('+weatherSource+')','Получена: '+weatherDiagTime(read.time)+(stamp?' · данные за '+stamp:''),'Фон: '+source+(bg.viaCache?' (из кэша)':'')+' · '+effect,'Причина: '+(reasons.join('; ')||'резерв не потребовался')];
+}
 async function lifeDiagnostics(){
- await loadSchedule();const now=getNow(),settings=lifeSettings(),n=ngSettings(),mode=selectedMode('');
+ await loadSchedule();const now=getNow(),settings=lifeSettings();
+ const rows=obj(readLocal(WEATHER_DIAG_FILE));
+ const last=Object.entries(rows).filter(([,v])=>Number.isFinite(v?.rendered)).sort(([,a],[,b])=>b.rendered-a.rendered)[0];
  const [wx,pc]=await Promise.all([getWeather(true),lifePC(settings)]);
- const testWidget=new ListWidget(),background=ngBackground(testWidget,now,wx,'medium',mode==='auto'?'dashboard':mode);
- await notice('Диагностика Life Flow',['Версия: 5.0.1','Фон: '+({scene:'изображение',cache:'изображение из кэша',photo:'фотография',gradient:'резервный градиент (ошибка)'})[background.source],'Погодный эффект: '+weatherLabel(wx),'Декор: '+(n.decor!==false?'включён':'выключен'),'Режим: '+modeLabel(mode),'Погода: '+(wx?(wx.stale?'кэш':'доступна'):'нет связи'),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Карточки: '+ngCards(n).length,'Sandbox: '+(validSandboxToken(sbKey(SB_TOKEN))?'настроен (тестовый)':'не настроен'),'Обновление на экране зависит от iOS.'].join('\n'));
+ const lastLines=last?['Виджет: '+weatherDiagTime(last[1].rendered)+' · '+({small:'малый',medium:'средний',large:'большой',extraLarge:'очень большой'}[last[0]]||last[0]),...weatherDiagLines(last[1])]:['Виджет ещё не отрисован. Добавь его на домашний экран, чтобы здесь появился отчёт.'];
+ await notice('Диагностика Life Flow',['Версия: 5.1.0',...lastLines,'','Данные сейчас (не заменяют снимок виджета):',...weatherDiagLines({code:wx?.code,t:wx?.t,weatherRead}).filter((_,i)=>i<2||i===3&&!!weatherRead.reason),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Обновление на экране зависит от iOS.'].join('\n'));
 }
 
 // A widget action runs main with force=true, bypassing normal data cache TTLs.
 
-const SHORT_MODES={morning:'Утро',school:'Школа',travel:'Дорога',home:'Дома',evening:'Завтра',weekend:'Выходной',wallet:'Баланс',food:'Еда',dashboard:'Панель',love:'Love Flow',tasks:'Задачи',goals:'Копилка',focus:'Focus',assistant:'Подсказки',morningplan:'Умное утро'};
+const SHORT_MODES={morning:'Утро',school:'Школа',travel:'Дорога',home:'Дома',evening:'Завтра',weekend:'Выходной',wallet:'Баланс',food:'Еда',dashboard:'Панель',today:'Сегодня',love:'Love Flow',tasks:'Задачи',goals:'Копилка',focus:'Focus',assistant:'Подсказки',morningplan:'Умное утро'};
 function lifeControl(p,family,id,label,icon,fallback){
  if(family.startsWith('accessory')||(family==='small'&&typeof p.setAction!=='function'))return false;
  const b=p.addStack(),side=family==='small'?24:28,iconSize=family==='small'?12:14;
@@ -674,11 +772,11 @@ async function lifeDetail(mode,now,gps,settings){if(NG_MODES.includes(mode)){awa
 function needsGPS(mode,now,me){if(mode==='morning'||mode==='travel')return true;if(mode!=='auto')return false;return now.getUTCHours()>=5&&now.getUTCHours()<20&&(me?.kind==='before'||me?.kind==='after');}
 
 function needsPC(mode,cards){return mode==='home'||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music'));}
-function refreshDelay(mode,cards,n,ts){if(['morning','school','travel'].includes(mode))return MIN;if(mode==='focus'||(mode==='dashboard'&&cards.includes('focus'))){const f=ngFocus(n,ts);if(f.state==='running')return Math.max(1000,Math.min(MIN,f.end-ts));}if(mode==='love'||(mode==='dashboard'&&cards.includes('love')))return MIN;if(['home','wallet'].includes(mode)||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music')))return 2*MIN;return 5*MIN;}
+function refreshDelay(mode,cards,n,ts){if(['today','morning','school','travel'].includes(mode)||(mode==='dashboard'&&cards.includes('today')))return MIN;if(mode==='focus'||(mode==='dashboard'&&cards.includes('focus'))){const f=ngFocus(n,ts);if(f.state==='running')return Math.max(1000,Math.min(MIN,f.end-ts));}if(mode==='love'||(mode==='dashboard'&&cards.includes('love')))return MIN;if(['home','wallet'].includes(mode)||(mode==='dashboard'&&cards.some(k=>k==='pc'||k==='music')))return 2*MIN;return 5*MIN;}
 
 // Life Flow 5 — new native layout engine and explicit snapshot model.
 // Existing data adapters / editing menus are reused to preserve local data.
-const V5_LABELS={dashboard:'Моя панель',morning:'До школы',school:'Учёба',travel:'Дорога домой',home:'Дома',evening:'Планы на завтра',weekend:'Свободный день',wallet:'Баланс',food:'Фотодневник',love:'Вместе',tasks:'Мои задачи',goals:'Копилка',focus:'Фокус',assistant:'Подсказка дня',morningplan:'Умное утро'};
+const V5_LABELS={dashboard:'Моя панель',today:'Сегодня',morning:'До школы',school:'Учёба',travel:'Дорога домой',home:'Дома',evening:'Планы на завтра',weekend:'Свободный день',wallet:'Баланс',food:'Фотодневник',love:'Вместе',tasks:'Мои задачи',goals:'Копилка',focus:'Фокус',assistant:'Подсказка дня',morningplan:'Умное утро'};
 function v5Mode(now,me,gps,requested){
  if(has(MODES_LIFE,requested))return requested;
  const h=now.getUTCHours();
@@ -695,11 +793,88 @@ function v5NextSchool(now,cls='9c'){
 }
 function v5DayLabel(date,now){return ymd(date)===ymd(now)?'Сегодня':ymd(date)===ymd(plusDays(now,1))?'Завтра':SHORT_DAYS[date.getUTCDay()]+' '+dateText(date);}
 function v5Duration(at,now){if(!Number.isFinite(+at)||at==null)return '—';const m=minutes(now,at);return m===0?'Сейчас':m>=60?duration(m):m+' мин';}
+function todayStop(){return PLACES.krasta||null;}
+function todayTransitRequest(now,force=false){
+ const first=daySchedule(now,'9c')[0],place=todayStop();
+ return first&&first.start>now&&first.start-now<=180*MIN&&place
+  ?v5Safe('today transport',()=>getTransit(place,now,force),{place,rows:[],source:'plan'})
+  :Promise.resolve(null);
+}
+function todayTrip(now,first,n,wx,tr){
+ if(!first||first.start<=now)return null;
+ const walk=ngInt(n.walk??10,0,60)??10,ride=ngInt(n.ride??25,1,120)??25,buffer=ngInt(n.buffer??10,0,45)??10;
+ const extra=wx&&!wx.stale&&(['rain','storm','snow'].includes(weatherType(wx))||wx.t<=-5)?5:0;
+ const limit=+first.start-(ride+buffer+extra)*MIN, fallbackLeave=limit-walk*MIN;
+ // Allow enough time to walk to the stop; never recommend a trip already out of reach.
+ const reachable=+now+walk*MIN,place=tr?.place||todayStop(),day=midnight(now);
+ let plan=[];
+ if(place){try{plan=timetable(place,day);}catch(_){}}
+ const predicted=list(tr?.rows).filter(t=>t&&['7','14'].includes(t.route)&&Number.isFinite(t.at)&&t.at>=+now)
+  .map(t=>({...t,source:tr.source==='cache'?'Кэш':'Прогноз'}));
+ const observedRoutes=new Set(predicted.map(t=>t.route));
+ // When a route has predictions, don't offer a static time as though its delay didn't happen.
+ const scheduled=plan.filter(t=>!observedRoutes.has(t.route)&&['7','14'].includes(t.route)&&Number.isFinite(t.at))
+  .map(t=>({...t,source:'План'}));
+ const choices=[...predicted,...scheduled].filter(t=>t.at>=reachable).sort((a,b)=>a.at-b.at);
+ // Prefer direct predictions to planned times; within a source choose the latest feasible trip.
+ const rank={'Прогноз':0,'Кэш':1,'План':2};
+ const inTime=choices.filter(t=>t.at<=limit).sort((a,b)=>rank[a.source]-rank[b.source]||b.at-a.at);
+ const best=inTime[0]||null,others=inTime.slice(1);
+ return {best,alternative:best?(others.find(t=>t.route!==best.route)||others[0]||null):null,
+  nextLate:!best?choices[0]||null:null,leave:best?best.at-walk*MIN:fallbackLeave,
+  state:best?(best.at-walk*MIN<=+now+MIN?'now':'ok'):fallbackLeave<=+now+MIN||choices.length?'warn':'estimate',
+  walk,ride,buffer,extra,place};
+}
+function todaySnapshot(now,n,wx,tr){
+ const state=lessonState(now,'9c'),first=state.first;
+ return {lesson:state.next||state.current||state.upcoming||null,current:!state.next&&!!state.current,
+  deadline:todayTask(n),trip:todayTrip(now,first,n,wx,tr)};
+}
+function todayTramLine(t,source=true){return '№'+t.route+' '+hm(new Date(t.at))+(source?' · '+t.source:'');}
+function todayLessonLine(data,now){
+ if(!data.lesson)return 'Нет ближайших уроков';
+ const l=data.lesson,tag=data.current?'Идёт до ':ymd(l.start)===ymd(now)?'':v5DayLabel(l.start,now)+' ';
+ return tag+hm(data.current?l.end:l.start)+' · '+subject(l.subj);
+}
+function todayDueLine(d,now){
+ return d?(d.due.ts<+now?'Просрочено · ':'Срок ')+todayDueLabel(d.due,now)+' · '+d.task.name:'Нет дедлайнов';
+}
+function todayTile(d){
+ const x=d.today||todaySnapshot(d.now,d.n,d.wx,null),t=x.trip;
+ const rows=[
+  {label:todayLessonLine(x,d.now),color:C.white},
+  {label:todayDueLine(x.deadline,d.now),color:x.deadline?.due?.ts<+d.now?C.red:C.muted}
+ ];
+ if(t){
+  if(t.best){
+   rows.push({label:t.state==='now'?'Выходи сейчас':'Выход '+hm(new Date(t.leave)),color:t.state==='now'?C.yellow:C.green});
+   rows.push({label:todayTramLine(t.best),color:C.muted});
+   if(t.alternative)rows.push({label:'Или '+todayTramLine(t.alternative),color:C.muted});
+  }else if(t.state==='warn'){
+   rows.push({label:'Выходи сейчас · проверь маршрут',color:C.red});
+   if(t.nextLate)rows.push({label:todayTramLine(t.nextLate,false)+' · риск опоздать',color:C.yellow});
+  }else rows.push({label:'Выход ≈ '+hm(new Date(t.leave))+' · нет рейса',color:C.yellow});
+ }else rows.push({label:'Нет плана выхода на сегодня',color:C.muted});
+ return v5Tile('СЕГОДНЯ','','',C.blue,'calendar','today',{todayRows:rows});
+}
+async function todayDetails(){
+ await v5Safe('schedule',loadSchedule,null);
+ let now=getNow();
+ const [wx,tr]=await Promise.all([v5Safe('weather',()=>getWeather(false),null),todayTransitRequest(now,true)]);
+ now=getNow();
+ const n=ngSettings(),x=todaySnapshot(now,n,wx,tr),t=x.trip;
+ const rows=todayTile({today:x,now,n,wx}).todayRows;
+ await presentDetails('Сегодня',dateText(now)+' · '+hm(now),rows.map((r,i)=>
+  '<section><h2>'+(['Урок','Дедлайн','Выход','Трамвай','Альтернатива'][i]||'Сегодня')+'</h2><div class="name">'+esc(r.label)+'</div></section>').join('')+
+  (t?'<div class="foot">Остановка: '+esc(t.place?.name||t.place?.short||'нет данных')+'. До остановки '+t.walk+' мин, от неё до школы '+t.ride+' мин, запас '+(t.buffer+t.extra)+' мин. Время оценочное. Настрой путь в «Умном утре».</div>':''),C.blue);
+}
+
 function v5Context(now,mode,wx,tr,settings,events,pc,bank,n,cards,opts={}){
- return {now,mode,wx,tr,settings,events:events||{rows:[]},pc:pc||{},bank,n,cards,me:opts.me||null,other:opts.other||null,nextSchool:opts.nextSchool||null,activity:opts.activity||null,battery:phoneBattery(),sample:opts.sample===true};
+ return {now,mode,wx,tr,settings,events:events||{rows:[]},pc:pc||{},bank,n,cards,me:opts.me||null,other:opts.other||null,nextSchool:opts.nextSchool||null,today:opts.today||null,activity:opts.activity||null,battery:phoneBattery(),sample:opts.sample===true};
 }
 function v5Tile(title,value,sub,color,icon,to,extra={}){return {title:String(title||''),value:String(value??'—'),sub:String(sub||''),color,icon,to,...extra};}
 function v5CardData(key,d){
+ if(key==='today')return todayTile(d);
  const {now,n,wx,pc,nextSchool}=d;
  if(key==='tomorrow')return v5Tile('СЛЕДУЮЩИЙ ДЕНЬ',nextSchool?hm(nextSchool.start):'Нет уроков',nextSchool?v5DayLabel(nextSchool.start,now)+' · '+subject(nextSchool.subj):'Отдых',C.blue,'book.fill','evening');
  const a=ngData(key,now,n,wx,pc);
@@ -734,6 +909,7 @@ function v5Tiles(d){
   const a=activity||activityInfo(pc,now,d.settings);
   return [v5Tile('КОМПЬЮТЕР',pc.ok?'CPU '+pc.cpu+'%':pc.configured?'Нет связи':'Не подключён',pc.ok?'RAM '+pc.ram+'%'+(pc.gpuTemp!=null?' · '+pc.gpuTemp+'°':''):'PC Bridge',pc.ok?metricColor(pc.cpu):C.blue,'desktopcomputer','home',{fraction:pc.ok?pc.cpu/100:null,badge:pc.ok?'LIVE':pc.configured?'OFFLINE':'',badgeColor:pc.ok?C.green:C.yellow}),v5Tile(a.title,a.name,a.sub,a.color,a.icon,'home')];
  }
+ if(mode==='today')return [todayTile(d)];
  if(mode==='dashboard')return d.cards.map(k=>v5CardData(k,d));
  if(mode==='evening'||mode==='weekend'){
   const day=nextSchool?v5DayLabel(nextSchool.start,now):'',e=countdowns(now,d.settings)[0];
@@ -775,6 +951,14 @@ function v5NativeCard(parent,t,width,family,single=false,links=true){
  if(links&&!small&&t.to)p.url=actionURL({view:'auto',mode:t.to});
  const top=row(p);symbol(top,t.icon,small?10:11,t.color);top.addSpacer(3);text(top,t.title,small?8:9,t.color,'bold');top.addSpacer();
  if(t.badge&&!small)text(top,t.badge,8,t.badgeColor||C.muted,'medium');
+ if(t.todayRows){
+  for(const [i,x] of t.todayRows.entries()){
+   p.addSpacer(i===0?3:2);
+   const v=text(p,x.label,small?8:big?11:9,x.color,i===0?'bold':'medium');
+   v.minimumScaleFactor=.78;
+  }
+  return p;
+ }
  p.addSpacer(2);
  const value=row(p);if(!small&&t.photo){try{if(t.photo.fm.fileExists(t.photo.path)){const im=value.addImage(t.photo.fm.readImage(t.photo.path));im.imageSize=new Size(big?46:32,big?46:32);im.cornerRadius=8;value.addSpacer(5);}}catch(_){}}const a=col(value);
  if(t.countdown!=null&&t.countdownLabel==null){timer(a,t.countdown,getNow(),big?25:small?16:19,t.color);}
@@ -816,13 +1000,15 @@ function v5Render(d,family,override=''){
  if(!d.sample)w.url=actionURL({view:'auto',...(has(MODES_LIFE,override)?{mode:override}:{})});
  if(family.startsWith('accessory')){text(w,'Flow · '+(V5_LABELS[d.mode]||d.mode)+' · '+(d.wx?temp(d.wx.t):'—°'),11,C.white,'bold');return w;}
  const bg=ngBackground(w,d.now,d.wx,family,d.mode,d.sample);v5Header(w,d,family,bg);w.addSpacer(small?4:6);
+ if(!d.sample&&(config.runsInWidget||args.widgetAction))rememberWidgetWeather(family,d.mode,d.wx,bg);
  const cards=v5Tiles(d),limit=small?1:big?6:2,chosen=cards.slice(0,limit);
+ if(small&&!d.sample&&chosen[0]?.todayRows)w.url=actionURL({view:'auto',mode:'today'});
  if(small&&['morning','travel','school'].includes(d.mode)&&cards.length>1){v5MiniPair(w,cards,d);}else if(small||chosen.length===1){if(chosen[0])v5NativeCard(w,chosen[0],inner,family,true,!d.sample);}
  else for(let i=0;i<chosen.length;i+=2){const r=row(w),width=Math.floor((inner-6)/2);v5NativeCard(r,chosen[i],width,family,false,!d.sample);if(chosen[i+1]){r.addSpacer(6);v5NativeCard(r,chosen[i+1],width,family,false,!d.sample);}else r.addSpacer();if(i+2<chosen.length)w.addSpacer(5);}
  w.addSpacer();v5Footer(w,d,family,bg);return w;
 }
 async function v5Safe(label,fn,fallback){try{return await fn();}catch(_){console.warn('Life Flow 5: '+label+' unavailable');return fallback;}}
-function v5NeedsSchedule(mode,cards,family){return ['auto','morning','school','travel','evening','weekend','assistant','morningplan'].includes(mode)||(mode==='dashboard'&&cards.some(k=>['tomorrow','assistant','morningplan'].includes(k)))||['large','extraLarge'].includes(family);}
+function v5NeedsSchedule(mode,cards,family){return ['auto','today','morning','school','travel','evening','weekend','assistant','morningplan'].includes(mode)||(mode==='dashboard'&&cards.some(k=>['today','tomorrow','assistant','morningplan'].includes(k)))||['large','extraLarge'].includes(family);}
 async function v5Snapshot(requested,family,force=false){
  const n=ngSettings(),cards=visibleCards(n,family),settings=lifeSettings();
  const wxPromise=v5Safe('weather',()=>getWeather(force),null);
@@ -832,10 +1018,13 @@ async function v5Snapshot(requested,family,force=false){
  const gps=needsGPS(requested,now,me)?await v5Safe('GPS',()=>lifeGPS(force),null):null;
  now=getNow();if(requested==='auto')me=lessonState(now,'9c',false);
  const mode=v5Mode(now,me,gps,requested),place=lifePlace(mode,gps);
+ const hasToday=mode==='today'||(mode==='dashboard'&&cards.includes('today'));
+ const todayRequest=hasToday?todayTransitRequest(now,force):Promise.resolve(null);
  const [wx,tr,events,pc,bank]=await Promise.all([wxPromise,place?v5Safe('transport',()=>getTransit(place,now,force),{place,rows:[],source:'plan'}):null,(['evening','weekend'].includes(mode)||['large','extraLarge'].includes(family))?v5Safe('calendar',()=>lifeEvents(now,settings),{rows:[],error:true}):{rows:[]},needsPC(mode,cards)?v5Safe('PC',()=>lifePC(settings),{configured:true,ok:false}):{},mode==='wallet'?v5Safe('bank test',()=>sandboxRefresh(force),{ok:false}):null]);
+ const todayTransit=await todayRequest;
  now=getNow();if(pc.ok){try{rememberPC(pc);}catch(_){}}
  const school=mode==='school'||mode==='morning'||mode==='travel';
- return {data:v5Context(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,bank,n,cards,{me:school?lessonState(now,'9c'):null,other:school?lessonState(now,'9b'):null,nextSchool:scheduleNeeded?v5NextSchool(now):null,activity:mode==='home'?activityInfo(pc,now,settings):null}),gps};
+ return {data:v5Context(now,mode,wx,tr?{...tr,gps}:null,settings,events,pc,bank,n,cards,{me:school?lessonState(now,'9c'):null,other:school?lessonState(now,'9b'):null,nextSchool:scheduleNeeded?v5NextSchool(now):null,today:hasToday?todaySnapshot(now,n,wx,todayTransit):null,activity:mode==='home'?activityInfo(pc,now,settings):null}),gps};
 }
 async function v5Present(w,family){if(family==='small')await w.presentSmall();else if(family==='large')await w.presentLarge();else if(family==='extraLarge'&&typeof w.presentExtraLarge==='function')await w.presentExtraLarge();else await w.presentMedium();}
 async function v5Preview(){const i=await ngChoose('Предпросмотр Life Flow 5','Выбери размер текущего виджета.',['Малый','Средний','Большой']);if(i<0||i>2)return;const family=['small','medium','large'][i],requested=selectedMode(''),{data}=await v5Snapshot(requested,family,false);await v5Present(v5Render(data,family,requested),family);}
@@ -856,7 +1045,7 @@ async function ngControl(){
  const items=[['Режим виджета',()=>modeMenu('')],['Карточки панели',ngBuilder],['Темы и фон',ngTheme],['Weather Lab · тест погоды',v5WeatherLab],['Предпросмотр виджета',v5Preview],['Личные модули',v5Modules],['ПК и важные даты',lifeSetup],['Календарь',calendarSetup],['Геолокация',()=>lifeGPS(true)],['Диагностика',lifeDiagnostics]];
  for(let i=0;i<20;i++){const k=await ngChoose('Life Flow 5 · Настройки','Локальные настройки.',items.map(x=>x[0]));if(k<0||k>=items.length)return;await items[k][1]();}
 }
-async function v5Menu(){const actions=[['Открыть сегодня','open'],['Предпросмотр',v5Preview],['Личные модули',v5Modules],['Настройки',ngControl],['Weather Lab',v5WeatherLab]];const i=await ngChoose('Life Flow 5','Главная панель, личные модули и настройки.',actions.map(x=>x[0]));if(i<0||i>=actions.length)return false;if(actions[i][1]==='open')return true;await actions[i][1]();return false;}
+async function v5Menu(){const actions=[['Открыть сегодня',todayDetails],['Предпросмотр',v5Preview],['Личные модули',v5Modules],['Настройки',ngControl],['Weather Lab',v5WeatherLab],['Текущий режим','open']];const i=await ngChoose('Life Flow 5','Главная панель, личные модули и настройки.',actions.map(x=>x[0]));if(i<0||i>=actions.length)return false;if(actions[i][1]==='open')return true;await actions[i][1]();return false;}
 async function main(){
  const q=obj(args.queryParameters),action=args.widgetAction,force=!!action||q.refresh==='1',param=clean(args.widgetParameter).toLowerCase();
  if(action?.id==='life.mode.next')persistMode(nextMode(selectedMode(param)));
@@ -867,6 +1056,7 @@ async function main(){
  if(details&&q.view!=='auto'&&!(await v5Menu()))return;
  const override=selectedMode(param),linkMode=canonicalMode(q.mode),requested=(!action&&(q.view==='auto'||legacyRefresh)&&has(MODES_LIFE,linkMode))?linkMode:override;
  if(details){
+  if(requested==='today'){await todayDetails();return;}
   const settings=lifeSettings();await loadSchedule();let now=getNow(),me=requested==='auto'?lessonState(now,'9c',false):null;
   const gps=needsGPS(requested,now,me)?await lifeGPS(true):null;now=getNow();if(requested==='auto')me=lessonState(now,'9c',false);
   await lifeDetail(v5Mode(now,me,gps,requested),now,gps,settings);return;
