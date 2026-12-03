@@ -1,4 +1,4 @@
-// FLOW-PAYLOAD life 5.1.0
+// FLOW-PAYLOAD life 5.2.0
 // Life Flow 5.1 — Today and Weather Diagnostics. Scriptable payload loaded with FLOW_PROFILE.
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
@@ -398,7 +398,7 @@ const NG_FILE='life_flow_nextgen_v1.json';
 const NG_MODES=['dashboard','love','tasks','goals','focus','assistant','morningplan'];
 const NG_CARDS=['today','pc','love','tasks','goals','tomorrow','focus','assistant','battery','music','morningplan'];
 const NG_NAMES={today:'Сегодня',pc:'ПК',love:'Love Flow',tasks:'Задачи',goals:'Копилка',tomorrow:'Завтра',focus:'Focus',assistant:'Подсказки',battery:'iPhone',music:'Музыка',morningplan:'Умное утро'};
-const NG_DEFAULT=['today','pc','love','tasks','tomorrow','goals','focus'];
+const NG_DEFAULT=['today','love','pc','tasks','tomorrow','goals','focus'];
 
 function ngSettings(){return obj(readLocal(NG_FILE));}
 function ngSave(patch){const next={...ngSettings(),...patch};const f=localFile(NG_FILE);f.fm.writeString(f.path,JSON.stringify(next));return next;}
@@ -475,26 +475,26 @@ function ngMorning(now,n,wx){let first=null;for(let i=0;i<=14;i++){const f=daySc
 async function ngMorningMenu(now,wx){const n=ngSettings(),p=ngMorning(now,n,wx),i=await ngChoose('Smart Morning',p.name+' · '+p.sub+'\nПлановое время, не гарантия прибытия.',['Настроить время дороги','Напомнить о выходе']);if(i===0){const v=await ngInput('Время дороги','От дома до остановки, поездка вместе с дорогой от остановки до школы, запас.',[['До остановки, мин',n.walk??10],['До школы, мин',n.ride??25],['Запас, мин',n.buffer??10]]);if(!v)return;const walk=ngInt(v[0],0,60),ride=ngInt(v[1],1,120),buffer=ngInt(v[2],0,45);if([walk,ride,buffer].some(x=>x===null)){await notice('Проверь минуты','Введи допустимые целые числа.');return;}ngSave({walk,ride,buffer});}else if(i===1){if(!p.departure||+realDate(new Date(p.departure))<=Date.now()){await notice('Время уже прошло','Выбери напоминание на следующий учебный день.');return;}try{const a=new Notification();a.identifier='life-flow-morning-v1';a.title='Smart Morning';a.body='Пора выходить. Проверь транспорт.';a.setTriggerDate(realDate(new Date(p.departure)));await Notification.removePending([a.identifier]);await a.schedule();await notice('Напоминание создано',p.name+' · '+p.sub);}catch(_){await notice('Нет разрешения','Проверь уведомления Scriptable.');}}}
 function ngTip(now,n,wx){if(wx&&!wx.stale&&((wx.code>=51&&wx.code<=67)||(wx.code>=80&&wx.code<=82)||wx.code>=95))return {name:'Возьми зонт',sub:'Дождь сейчас'};if(wx&&!wx.stale&&(wx.t<=0||(wx.code>=71&&wx.code<=77)||wx.code===85||wx.code===86))return {name:'Оденься теплее',sub:'На улице '+temp(wx.t)};const t=ngTaskStats(n,now);if(t.open.length)return {name:t.open[0].name,sub:t.open.length+' задач ждут'};const tomorrow=daySchedule(plusDays(now,1),'9c');if(tomorrow.some(x=>/sports/i.test(x.subj)))return {name:'Возьми спортформу',sub:'Завтра физкультура'};const next=lessonState(now,'9c').upcoming;return {name:next?subject(next.subj):'Можно отдохнуть',sub:next?'Следующий урок · '+hm(next.start):'Нет ближайших уроков'};}
 function ngMusic(pc){const a=obj(pc.activity);return pc.ok&&['music','media'].includes(a.kind)&&clean(a.name)?{name:clean(a.name).slice(0,100),sub:clean(a.artist)||'На компьютере'}:{name:pc.ok?'Нет медиа':'ПК не в сети',sub:'PC Bridge · Smart Activity'};}
-async function ngLove(){const n=ngSettings(),l=loveElapsed(getNow()),i=await ngChoose(l.title,l.name+' · '+l.sub+'\n'+(n.loveNote||''),['Записать совместный план','Добавить фото','Посмотреть фото','Удалить фото']);
+async function ngLove(){const n=ngSettings(),l=loveElapsed(getNow()),i=await ngChoose(l.title,l.name+' · '+l.sub+'\n'+(n.loveNote||''),['Записать совместный план','Добавить фото','Посмотреть фото','Удалить фото','Оформление Love Flow']);
 if(i===0){const v=await ngInput('Совместный план','Хранится на iPhone.',[['План',n.loveNote||'']]);if(v)ngSave({loveNote:v[0].slice(0,160)});}
 const f=localFile('life_flow_love_photo_v1.jpg');if(i===1){try{const im=await Photos.fromLibrary();if(!im)return;const k=Math.min(1,600/Math.max(im.size.width,im.size.height)),w=Math.max(1,Math.round(im.size.width*k)),h=Math.max(1,Math.round(im.size.height*k)),d=new DrawContext();d.size=new Size(w,h);d.respectScreenScale=false;d.drawImageInRect(im,new Rect(0,0,w,h));f.fm.writeImage(f.path,d.getImage());}catch(_){await notice('Фото не сохранено','Проверь разрешения.');}}
-else if(i===2){if(f.fm.fileExists(f.path))await QuickLook.present(f.fm.readImage(f.path));else await notice('Нет фото','Добавь фотографию.');}else if(i===3&&f.fm.fileExists(f.path)){if(await ngChoose('Удалить фото?','',['Удалить'])===0)f.fm.remove(f.path);}}
+else if(i===2){if(f.fm.fileExists(f.path))await QuickLook.present(f.fm.readImage(f.path));else await notice('Нет фото','Добавь фотографию.');}else if(i===3&&f.fm.fileExists(f.path)){if(await ngChoose('Удалить фото?','',['Удалить'])===0)f.fm.remove(f.path);}else if(i===4)await bloomLoveSettings();}
 async function ngBuilder(){for(let z=0;z<20;z++){const n=ngSettings(),cards=ngCards(n),i=await ngChoose('Widget Builder','Порядок отмеченных карточек: '+cards.map(x=>NG_NAMES[x]).join(' · ')+'. Малый: 1, средний: 2, большой: до 6.',['Вернуть стандартные',...NG_CARDS.map(x=>(cards.includes(x)?'✓ ':'○ ')+NG_NAMES[x])]);if(i<0)return;if(i===0)ngSave({cards:NG_DEFAULT});else{const k=NG_CARDS[i-1];if(cards.includes(k)){if(cards.length===1){await notice('Оставь карточку','Нужна хотя бы одна.');continue;}ngSave({cards:cards.filter(x=>x!==k)});}else ngSave({cards:[...cards,k]});}}}
 
 
 /* Color Edition — local artwork only, bounded caches, no external image services. */
 const COLOR_MODES={
- morning:['#442344','#995331','#FFC88A','sun'],morningplan:['#442344','#995331','#FFC88A','sun'],
- school:['#1A2953','#355CA5','#B2CDFF','orbit'],travel:['#10352F','#256C56','#90F9C6','waves'],
- home:['#1C214A','#54448A','#D0BCFF','orbit'],evening:['#201B48','#603C75','#E1B9FF','stars'],
- weekend:['#153D4E','#376D74','#9DF4E2','waves'],wallet:['#153C32','#326A49','#B6F3A5','waves'],
+ morning:['#51214D','#B45D47','#FFCE91','sun'],morningplan:['#51214D','#B45D47','#FFCE91','sun'],
+ school:['#20235E','#495BB8','#B8D3FF','orbit'],travel:['#103D3A','#258C73','#92FFD5','waves'],
+ home:['#24215D','#6F46AA','#DCC7FF','orbit'],evening:['#251A55','#81448F','#F0C3FF','stars'],
+ weekend:['#164661','#398C8C','#A5FFEA','waves'],today:['#293065','#774A9D','#D9C6FF','orbit'],wallet:['#153C32','#326A49','#B6F3A5','waves'],
  food:['#4B2630','#8F5136','#FFD19C','sun'],dashboard:['#192C50','#4D427B','#B8CDFF','orbit'],
- love:['#47213E','#8D426F','#FFC1E1','heart'],tasks:['#423019','#806134','#FFE0A0','orbit'],
+ love:['#481C48','#A44279','#FFB9E0','heart'],tasks:['#423019','#806134','#FFE0A0','orbit'],
  goals:['#1C3C30','#437340','#C7F9A2','waves'],focus:['#332248','#6651A1','#DAC7FF','orbit'],
  assistant:['#173B50','#355D87','#A5E8FF','stars']
 };
 const COLOR_PRESETS={
- midnight:['#14243C','#34466A','#A5D1FF','stars'],aurora:['#15343C','#327363','#9DF5D0','waves'],
+ blossom:['#421E48','#A44F88','#FFBFE4','heart'],prism:['#24205C','#5754A8','#BFD8FF','orbit'],midnight:['#14243C','#34466A','#A5D1FF','stars'],aurora:['#15343C','#327363','#9DF5D0','waves'],
  rose:['#38243C','#815477','#FFC1E1','heart'],graphite:['#171B25','#353C4A','#D6DFEE','orbit'],
  cyberpunk:['#24183E','#713C88','#F1B5FF','orbit'],sunset:['#53283B','#9B5B46','#FFD39E','sun'],
  ocean:['#10314F','#326B8F','#A9E8FF','waves'],candy:['#492C58','#946A9E','#FFD1EF','heart'],
@@ -502,7 +502,7 @@ const COLOR_PRESETS={
  newyear:['#163B35','#713C46','#FFE3A0','festive'],summer:['#184855','#8B6540','#FFE3A2','sun']
 };
 const COLOR_KEYS=['color','auto',...Object.keys(COLOR_PRESETS),'seasonal','custom'];
-const COLOR_NAMES={color:'Color · по режимам',auto:'Weather · по погоде',midnight:'Midnight',aurora:'Aurora',rose:'Rose',graphite:'Graphite',cyberpunk:'Cyberpunk',sunset:'Sunset',ocean:'Ocean',candy:'Candy',neon:'Neon',winter:'Winter',newyear:'New Year',summer:'Summer',seasonal:'Сезонная',custom:'Color Studio'};
+const COLOR_NAMES={color:'Color · по режимам',auto:'Weather · по погоде',blossom:'Blossom · романтика',prism:'Prism · цветное сияние',midnight:'Midnight',aurora:'Aurora',rose:'Rose',graphite:'Graphite',cyberpunk:'Cyberpunk',sunset:'Sunset',ocean:'Ocean',candy:'Candy',neon:'Neon',winter:'Winter',newyear:'New Year',summer:'Summer',seasonal:'Сезонная',custom:'Color Studio'};
 const COLOR_DEFAULT=['#203550','#674575','#B6D7FF','orbit'];
 function colorHex(v){const t=String(v??'').trim();return /^#?[0-9a-f]{6}$/i.test(t)?'#'+t.replace(/^#/,'').toUpperCase():null;}
 function rgbHex(v){return colorHex(v).slice(1).match(/../g).map(x=>parseInt(x,16));}
@@ -511,7 +511,7 @@ function colorContrast(c){const x=rgbHex(c).map(v=>{v/=255;return v<=.04045?v/12
 function darkenForText(c){let x=colorHex(c)||'#203550';for(let i=0;i<20&&colorContrast(x)<6;i++)x=mixHex(x,'#080B18',.12);return x;}
 function lightAccent(c){let x=colorHex(c)||'#B6D7FF';for(let i=0;i<16&&colorContrast(x)>1.65;i++)x=mixHex(x,'#FFFFFF',.18);return x;}
 function seasonKey(now){const m=now.getUTCMonth()+1,d=now.getUTCDate();return (m===12&&d>=15)||(m===1&&d<=7)?'newyear':[12,1,2].includes(m)?'winter':[6,7,8].includes(m)?'summer':[9,10,11].includes(m)?'sunset':'aurora';}
-function colorPalette(n,mode,now){const t=n.theme||'color';let p=t==='color'?COLOR_MODES[mode]:t==='seasonal'?COLOR_PRESETS[seasonKey(now)]:t==='custom'&&Array.isArray(n.customColors)&&n.customColors.length===3&&n.customColors.every(colorHex)?[...n.customColors.map(colorHex),'orbit']:COLOR_PRESETS[t];p=p||COLOR_DEFAULT;return [darkenForText(p[0]),darkenForText(p[1]),lightAccent(p[2]),p[3]];}
+function colorPalette(n,mode,now){const t=mode==='love'&&n.loveTheme!==false?'blossom':n.theme||'color';let p=t==='color'?COLOR_MODES[mode]:t==='seasonal'?COLOR_PRESETS[seasonKey(now)]:t==='custom'&&Array.isArray(n.customColors)&&n.customColors.length===3&&n.customColors.every(colorHex)?[...n.customColors.map(colorHex),'orbit']:COLOR_PRESETS[t];p=p||COLOR_DEFAULT;return [darkenForText(p[0]),darkenForText(p[1]),lightAccent(p[2]),p[3]];}
 function colorDims(family){return family==='small'?[360,360]:family==='large'||family==='extraLarge'?[600,620]:[600,286];}
 
 function weatherType(wx){
@@ -531,7 +531,7 @@ function dynamicPalette(base,now,wx,theme='color'){
  const modifiers={clouds:['#69798B','#899EAD',.22],rain:['#243D62','#5A8098',.36],snow:['#355878','#A0BDD8',.32],storm:['#1F2047','#534571',.48],fog:['#627481','#A3B1BC',.31]};
  if(theme!=='auto'&&modifiers[kind]){const v=modifiers[kind];p[0]=mixHex(p[0],v[0],v[2]);p[1]=mixHex(p[1],v[1],v[2]);}
  p[2]=lightAccent(mixHex(p[2],phase==='dawn'||phase==='sunset'?'#FFE0AA':kind==='snow'?'#E7F5FF':kind==='rain'||kind==='storm'?'#B6DFFF':'#C9D7FF',.22));
- p[0]=darkenForText(p[0]);p[1]=darkenForText(p[1]);return p;
+ if(base[3]==='heart'){p[0]=mixHex(p[0],'#491E48',.36);p[1]=mixHex(p[1],'#9A426F',.38);p[2]=lightAccent(mixHex(p[2],'#FFB9DF',.65));p[3]='heart';}p[0]=darkenForText(p[0]);p[1]=darkenForText(p[1]);return p;
 }
 
 // The widget is a snapshot. Reuse an existing refresh rather than starting a timer.
@@ -572,7 +572,7 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0,density=
  let seed=317;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
  const radius=Math.min(H*.16,W*.10),cx=W*(.82+.045*motionWave(frame)),cy=(golden?H*.65:H*.23)+H*.025*motionWave(frame,30);
  const glow=(x,y,r,c,a)=>{for(let i=8;i>=1;i--){const R=r*(1+i*.24);dot(x-R,y-R,2*R,2*R,c,a*(1-i*.075));}};
- if(rich){glow(W*.86,H*.44,H*.33,p[2],.013);if(golden)glow(cx,cy,H*.24,'#FFB77D',.021);}
+ if(rich){glow(W*.86,H*.44,H*.33,p[2],.024);glow(W*.18,H*.79,H*.27,p[3]==='heart'?'#EE79B3':'#7786FF',.016);if(golden)glow(cx,cy,H*.24,'#FFB77D',.027);for(let j=0;j<3;j++){const pts=[];for(let i=0;i<=30;i++)pts.push([W*i/30,H*(.17+j*.07)+H*.09*Math.sin(i*.22+j*.9+frame*.025)]);draw(pts,j%2?'#B59AFF':p[2],.07,5+j*3);draw(pts,j%2?'#CEB6FF':p[2],.10,1.3);}}
  if(night&&(!cloudy||kind==='clouds')){
   for(let i=0;i<(rich?47:20);i++){const x=rand()*W,y=rand()*H*.72,r=.9+rand()*2.2,a=(kind==='clouds'?.42:1)*(.18+.19*rand()+.065*(1+motionWave(frame,i*7)));dot(x,y,r,r,'#E7F2FF',a);if(rich&&i%13===0){draw([[x-r*1.6,y+r/2],[x+r*2.5,y+r/2]],'#E7F2FF',a*.7,.7);draw([[x+r/2,y-r*1.6],[x+r/2,y+r*2.5]],'#E7F2FF',a*.7,.7);}}
   if(rich&&p[3]==='waves'){for(let j=0;j<3;j++){const pts=[];for(let i=0;i<=36;i++)pts.push([W*i/36,H*(.18+j*.07)+H*.065*Math.sin(i*.18+j*.7+frame*.02)]);draw(pts,j%2?'#80E7C4':'#91B5FF',.11,4+j*2);}}
@@ -597,7 +597,7 @@ function coloredArt(now,wx,family,p,decor=true,mode='dashboard',frame=0,density=
  if(mode==='travel'||mode==='morning'){draw([[W*.32,H],[W*.72,H*.74],[W*.98,H]],'#0D1729',.45,1,true);for(const x of [.44,.56,.81,.94])draw([[W*x,H],[W*.72,H*.74]],'#B2E5D1',.23,1.8);for(let i=0;i<4;i++){const t=i/4;dot(W*(.71-.25*t),H*(.76+.22*t),2+t*3,2+t*3,'#FFE0A0',.32);}}
  if(mode==='home'){const x=W*.77,y=H*.75;draw([[x-7,y],[x+W*.075,y-H*.08],[x+W*.16+7,y]],'#101629',.58,1,true);rect(x,y,W*.16,H*.20,'#101629',.58);for(let j=0;j<2;j++){const wx=x+W*(.025+j*.065);glow(wx+5,y+9,9,'#FFD08D',.012);rect(wx,y+5,W*.037,H*.046,'#FFD39B',.24);}}
  if(p[3]==='waves'||p[3]==='orbit')for(let j=0;j<3;j++){const pts=[];for(let i=0;i<=32;i++)pts.push([i*W/32,H*(.68+j*.095)+Math.sin(i*.26+j*.5+frame*Math.PI/60)*H*.045]);draw(pts,p[2],.09,1.4);}
- if(mode==='love'||p[3]==='heart'){for(let j=0;j<(rich?3:1);j++){const pts=[],x=W*(.83-j*.16),y=H*(.65+j*.10),r=H*(.055-j*.009);for(let i=0;i<=48;i++){const t=i*2*Math.PI/48;pts.push([x+r*.85*Math.pow(Math.sin(t),3),y-r*.052*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]);}draw(pts,p[2],.13+j*.03,1,true);draw(pts,p[2],.37,1.5);}}
+ if(mode==='love'||p[3]==='heart'){const heart=(x,y,r,a)=>{const pts=[];for(let i=0;i<=48;i++){const t=i*2*Math.PI/48;pts.push([x+r*.85*Math.pow(Math.sin(t),3),y-r*.052*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]);}draw(pts,'#FF9BCB',a*.7,1,true);draw(pts,'#FFD6EF',a,1.7);};glow(W*.81,H*.39,H*.18,'#FF7EBA',.025);heart(W*.82,H*.39,H*.115,.43);heart(W*.70,H*.55,H*.060,.34);for(let j=0;j<(rich?12:5);j++){const x=W*(.07+.88*rand()),y=H*(.12+.78*rand()),r=3+rand()*5;heart(x,y,r,.17+rand()*.23);if(j%3===0){draw([[x-4,y],[x+4,y]],'#FFE1F4',.36,1);draw([[x,y-4],[x,y+4]],'#FFE1F4',.36,1);}}}
  if(p[3]==='festive')for(let i=0;i<11;i++){const x=10+i*(W-20)/10,y=7+6*Math.sin(i*.6);glow(x,y,3,i%2?p[2]:'#A9F4C9',.035);dot(x-2,y-2,4,4,i%2?p[2]:'#A9F4C9',.6);}
  paintPrecip(d,W,H,kind,frame,rich);
  // Top scrim preserves text readability on bright scenes.
@@ -617,10 +617,10 @@ let colorStyle={accent:'#A5D1FF',glass:true,glow:true,rings:true,charts:true};
 // An opaque backgroundGradient is painted above backgroundImage in Scriptable.
 // Choose exactly one background. Cache I/O failures must not suppress drawing.
 function ngBackground(w,now,wx,family,mode,sample=false){
- const n=sample?{...ngSettings(),wallpaper:false,decor:true,scene:'cinema',motion:false}:ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,n.theme||'color');
+ const n=sample?{...ngSettings(),wallpaper:false,decor:true,scene:'cinema',motion:false}:ngSettings(),base=colorPalette(n,mode,now),p=dynamicPalette(base,now,wx,mode==='love'&&n.loveTheme!==false?'blossom':n.theme||'color');
  colorStyle={accent:p[2],glass:n.glass!==false,glow:n.glow!==false,rings:n.rings!==false,charts:n.charts!==false,compact:n.density==='compact',scene:n.scene==='minimal'?'minimal':'cinema'};
  const kind=weatherType(wx),decor=n.decor!==false,precip=['rain','snow','storm'].includes(kind),frame=motionFrame(now,precip&&n.wallpaper?{...n,wallpaper:false}:n);
- const size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['cinema510',mode,p,daylightBand(now,wx),kind,decor,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
+ const size=family==='small'?'small':['large','extraLarge'].includes(family)?'large':'medium',key=JSON.stringify(['bloom520',mode,p,daylightBand(now,wx),kind,decor,n.wallpaper===true,n.wallpaperRev||0,frame,colorStyle.scene]);
  let img=null,meta=null,picture=null,source='scene',reason='',viaCache=false;
  const result=()=>({source,weather:kind,reason,viaCache,decor,effect:decor&&source!=='gradient'&&precip?kind:null});
  const valid=im=>im?.size?.width>0&&im?.size?.height>0;
@@ -657,24 +657,24 @@ function liveSceneHTML(now,wx,p,animated=true){
   if(night)for(let i=0;i<34;i++){parts.push('<circle class="star" style="animation-delay:-'+f(rand()*6)+'s" cx="'+f(rand()*600)+'" cy="'+f(rand()*210)+'" r="'+f(.7+rand()*1.8)+'" fill="#EEF6FF" opacity=".45"/>');}
  }
  if(cloudy)for(let i=0;i<6;i++){const x=i*120-80,y=36+rand()*130,dur=28+rand()*24;parts.push('<g class="cloud" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" opacity="'+(kind==='storm'?'.33':'.21')+'"><ellipse cx="'+f(x)+'" cy="'+f(y)+'" rx="66" ry="19" fill="#D6E6F4"/><ellipse cx="'+f(x+18)+'" cy="'+f(y-12)+'" rx="35" ry="25" fill="#EFF6FF"/><ellipse cx="'+f(x+54)+'" cy="'+f(y+4)+'" rx="38" ry="17" fill="#C5D8E9"/></g>');}
- if(kind==='rain'||kind==='storm')for(let i=0;i<50;i++){const x=rand()*600,dur=.7+rand()*.55;parts.push('<path class="rain" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" d="M'+f(x)+' -14 l-5 18" stroke="#C1E8FF" stroke-width="1.5" opacity=".48"/>');}
- if(kind==='snow'||winter)for(let i=0;i<48;i++){const x=rand()*600,dur=5+rand()*8;parts.push('<circle class="snow" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" cx="'+f(x)+'" cy="-6" r="'+f(1+rand()*2.1)+'" fill="#F1F8FF" opacity=".67"/>');}
+ if(kind==='rain'||kind==='storm')for(let i=0;i<50;i++){const x=rand()*600,dur=.7+rand()*.55;parts.push('<path class="rain" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" d="M'+f(x)+' '+f(animated?-14:rand()*360)+' l-5 18" stroke="#C1E8FF" stroke-width="1.5" opacity=".48"/>');}
+ if(kind==='snow'||winter)for(let i=0;i<48;i++){const x=rand()*600,dur=5+rand()*8;parts.push('<circle class="snow" style="animation-duration:'+f(dur)+'s;animation-delay:-'+f(rand()*dur)+'s" cx="'+f(x)+'" cy="'+f(animated?-6:rand()*360)+'" r="'+f(1+rand()*2.1)+'" fill="#F1F8FF" opacity=".67"/>');}
  if(kind==='fog')for(let i=0;i<5;i++)parts.push('<rect class="fog" x="-60" y="'+(70+i*48)+'" width="720" height="22" rx="11" fill="#EEF6FF" opacity=".07" style="animation-delay:-'+i*3+'s"/>');
  if(kind==='storm')parts.push('<path d="M510 42 L466 112 L495 104 L451 180" fill="none" stroke="#E4D7FF" stroke-width="4" opacity=".53"/>');
  if(night&&!cloudy&&p[3]==='waves')parts.push('<path class="fog" d="M0 80 Q150 15 300 88 T600 55" fill="none" stroke="#80E7C4" stroke-width="18" opacity=".15"/><path class="fog" d="M0 110 Q150 60 300 120 T600 90" fill="none" stroke="#A5B6FF" stroke-width="9" opacity=".13"/>');
  if(p[3]==='heart')parts.push('<path class="celestial" d="M480 254 C440 221 431 201 450 188 Q469 174 480 195 Q495 174 514 188 C536 207 513 231 480 254Z" fill="'+palette[2]+'" opacity=".32"/>');
  const style=animated?'':'*{animation:none!important}';
- return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{margin:0;background:#101725;color:white;font:16px -apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:24px;box-sizing:border-box} .scene{width:100%;max-width:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 12px 36px #0005}svg{display:block;width:100%;height:auto}.copy{position:absolute;inset:20px;pointer-events:none}.tag{font-size:12px;letter-spacing:2px;color:'+palette[2]+'}h1{font-size:36px;margin:12px 0 3px}p{color:#d2dae8;font-size:13px;line-height:1.55}.cloud{animation:drift 35s linear infinite}.rain{animation:fall 1s linear infinite}.snow{animation:snowfall 8s linear infinite}.star{animation:twinkle 6s ease-in-out infinite}.celestial{animation:float 20s ease-in-out infinite}.fog{animation:mist 17s ease-in-out infinite}@keyframes drift{from{transform:translateX(-720px)}to{transform:translateX(720px)}}@keyframes fall{from{transform:translate(12px,-20px)}to{transform:translate(-80px,390px)}}@keyframes snowfall{from{transform:translate(0,-10px)}to{transform:translate(30px,390px)}}@keyframes twinkle{0%,100%{opacity:.16}50%{opacity:.7}}@keyframes float{0%,100%{transform:translate(-6px,0)}50%{transform:translate(10px,-7px)}}@keyframes mist{0%,100%{transform:translateX(-20px)}50%{transform:translateX(20px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}'+style+'</style></head><body><div class="scene"><svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+palette[0]+'"/><stop offset="100%" stop-color="'+palette[1]+'"/></linearGradient></defs><rect width="600" height="360" fill="url(#sky)"/>'+parts.join('')+'<path d="M0 310 L110 276 L228 319 L365 269 L490 313 L600 289 V360 H0Z" fill="#101A30" opacity=".5"/><path d="M0 337 L125 314 L245 344 L380 311 L600 335 V360 H0Z" fill="#080F1E" opacity=".55"/></svg><div class="copy"><div class="tag">FLOW 5 · LIVE</div><h1>'+hm(now)+'</h1><p>'+label+' · '+(Number.isFinite(wx?.t)?temp(wx.t):'—')+'</p></div></div><p>Плавная анимация в предпросмотре. На домашнем экране кадры меняются только при обновлении виджета.</p></body></html>';
+ return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{margin:0;background:#101725;color:white;font:16px -apple-system,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:24px;box-sizing:border-box} .scene{width:100%;max-width:640px;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 12px 36px #0005}svg{display:block;width:100%;height:auto}.copy{position:absolute;inset:20px;pointer-events:none}.tag{font-size:12px;letter-spacing:2px;color:'+palette[2]+'}h1{font-size:36px;margin:12px 0 3px}p{color:#d2dae8;font-size:13px;line-height:1.55}.cloud{animation:drift 35s linear infinite}.rain{animation:fall 1s linear infinite}.snow{animation:snowfall 8s linear infinite}.star{animation:twinkle 6s ease-in-out infinite}.celestial{animation:float 20s ease-in-out infinite}.fog{animation:mist 17s ease-in-out infinite}@keyframes drift{from{transform:translateX(-720px)}to{transform:translateX(720px)}}@keyframes fall{from{transform:translate(12px,-20px)}to{transform:translate(-80px,390px)}}@keyframes snowfall{from{transform:translate(0,-10px)}to{transform:translate(30px,390px)}}@keyframes twinkle{0%,100%{opacity:.16}50%{opacity:.7}}@keyframes float{0%,100%{transform:translate(-6px,0)}50%{transform:translate(10px,-7px)}}@keyframes mist{0%,100%{transform:translateX(-20px)}50%{transform:translateX(20px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}'+style+'</style></head><body><div class="scene"><svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+palette[0]+'"/><stop offset="100%" stop-color="'+palette[1]+'"/></linearGradient></defs><rect width="600" height="360" fill="url(#sky)"/>'+parts.join('')+'<path d="M0 310 L110 276 L228 319 L365 269 L490 313 L600 289 V360 H0Z" fill="#101A30" opacity=".5"/><path d="M0 337 L125 314 L245 344 L380 311 L600 335 V360 H0Z" fill="#080F1E" opacity=".55"/></svg><div class="copy"><div class="tag">FLOW 5.2 · BLOOM</div><h1>'+hm(now)+'</h1><p>'+label+' · '+(Number.isFinite(wx?.t)?temp(wx.t):'—')+'</p></div></div><p>Плавная анимация в предпросмотре. На домашнем экране кадры меняются только при обновлении виджета.</p></body></html>';
 }
 async function liveBackgroundPreview(){
- const now=getNow(),wx=await getWeather(false),n=ngSettings(),mode=selectedMode(''),p=dynamicPalette(colorPalette(n,mode==='auto'?'dashboard':mode,now),now,wx,n.theme||'color');
+ const now=getNow(),wx=await getWeather(false),n=ngSettings(),mode=selectedMode(''),p=dynamicPalette(colorPalette(n,mode==='auto'?'dashboard':mode,now),now,wx,mode==='love'&&n.loveTheme!==false?'blossom':n.theme||'color');
  const w=new WebView();await w.loadHTML(liveSceneHTML(now,wx,p,n.motion!==false&&n.decor!==false));await w.present();
 }
 
 
-async function visualSettings(){const n=ngSettings(),i=await ngChoose('Flow 5 · Visual Studio','Выбери насыщенность фона и плотность карточек.',['Кино · насыщенный фон','Minimal · спокойный фон','Комфорт · стандартные карточки','Compact · компактные карточки']);if(i===0)ngSave({scene:'cinema'});else if(i===1)ngSave({scene:'minimal'});else if(i===2)ngSave({density:'comfort'});else if(i===3)ngSave({density:'compact'});}
+async function visualSettings(){const n=ngSettings(),i=await ngChoose('Flow 5.2 · Visual Studio','Выбери насыщенность фона и плотность карточек.',['Кино · насыщенный фон','Minimal · спокойный фон','Комфорт · стандартные карточки','Compact · компактные карточки']);if(i===0)ngSave({scene:'cinema'});else if(i===1)ngSave({scene:'minimal'});else if(i===2)ngSave({density:'comfort'});else if(i===3)ngSave({density:'compact'});}
 
-async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Flow 5 · Visual Studio','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты','Живой предпросмотр','Стиль интерфейса']);if(i<0)return;
+async function ngTheme(){for(let step=0;step<12;step++){const n=ngSettings(),i=await ngChoose('Flow 5.2 · Visual Studio','Текущая тема: '+(COLOR_NAMES[n.theme||'color']||'Color'),['Выбрать тему','Color Studio · свои цвета','Фото на фоне','Графические эффекты','Живой предпросмотр','Стиль интерфейса']);if(i<0)return;
  if(i===0){const k=await ngChoose('Темы','Каждая тема сохраняется локально.',COLOR_KEYS.map(x=>COLOR_NAMES[x]));if(k>=0){if(COLOR_KEYS[k]==='custom'){await colorStudio();}else ngSave({theme:COLOR_KEYS[k]});}}
  else if(i===1)await colorStudio();else if(i===2)await colorWallpaperMenu();else if(i===4)await liveBackgroundPreview();else if(i===5)await visualSettings();else if(i===3){const keys=['glass','glow','decor','rings','charts','motion'],names=['Цветное стекло','Мягкое свечение','Декор / погода','Кольца прогресса','Мини-графики ПК','Движение фона'],j=await ngChoose('Эффекты','Можно отключить отдельные эффекты для экономии ресурсов.',keys.map((k,x)=>(n[k]!==false?'✓ ':'○ ')+names[x]));if(j>=0)ngSave({[keys[j]]:n[keys[j]]===false});}}}
 async function colorStudio(){const n=ngSettings(),p=colorPalette(n,'dashboard',getNow()),v=await ngInput('Color Studio','HEX-цвета. Яркие фоны автоматически затемняются для читаемости.',[['Верхний цвет',p[0]],['Нижний цвет',p[1]],['Акцент',p[2]]]);if(!v)return;const colors=v.map(colorHex);if(colors.some(x=>!x)){await notice('Некорректный цвет','Пример: #FF69B4');return;}ngSave({theme:'custom',customColors:colors});}
@@ -728,7 +728,7 @@ async function lifeDiagnostics(){
  const last=Object.entries(rows).filter(([,v])=>Number.isFinite(v?.rendered)).sort(([,a],[,b])=>b.rendered-a.rendered)[0];
  const [wx,pc]=await Promise.all([getWeather(true),lifePC(settings)]);
  const lastLines=last?['Виджет: '+weatherDiagTime(last[1].rendered)+' · '+({small:'малый',medium:'средний',large:'большой',extraLarge:'очень большой'}[last[0]]||last[0]),...weatherDiagLines(last[1])]:['Виджет ещё не отрисован. Добавь его на домашний экран, чтобы здесь появился отчёт.'];
- await notice('Диагностика Life Flow',['Версия: 5.1.0',...lastLines,'','Данные сейчас (не заменяют снимок виджета):',...weatherDiagLines({code:wx?.code,t:wx?.t,weatherRead}).filter((_,i)=>i<2||i===3&&!!weatherRead.reason),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Обновление на экране зависит от iOS.'].join('\n'));
+ await notice('Диагностика Life Flow',['Версия: 5.2.0',...lastLines,'','Данные сейчас (не заменяют снимок виджета):',...weatherDiagLines({code:wx?.code,t:wx?.t,weatherRead}).filter((_,i)=>i<2||i===3&&!!weatherRead.reason),'ПК: '+(pc.ok?'доступен':pc.configured?'нет связи':'не настроен'),'Расписание: '+daySchedule(now,'9c').length+' уроков сегодня','Обновление на экране зависит от iOS.'].join('\n'));
 }
 
 // A widget action runs main with force=true, bypassing normal data cache TTLs.
@@ -873,7 +873,20 @@ function v5Context(now,mode,wx,tr,settings,events,pc,bank,n,cards,opts={}){
  return {now,mode,wx,tr,settings,events:events||{rows:[]},pc:pc||{},bank,n,cards,me:opts.me||null,other:opts.other||null,nextSchool:opts.nextSchool||null,today:opts.today||null,activity:opts.activity||null,battery:phoneBattery(),sample:opts.sample===true};
 }
 function v5Tile(title,value,sub,color,icon,to,extra={}){return {title:String(title||''),value:String(value??'—'),sub:String(sub||''),color,icon,to,...extra};}
+
+function partnerName(){return clean(FLOW_PROFILE.otherName).slice(0,24)||'Love Flow';}
+function bloomLove(d,hero=false){
+ const l=loveElapsed(d.now),name=partnerName(),n=d.n||{},note=clean(n.loveNote),caption=clean(n.loveCaption).slice(0,48);
+ return v5Tile(hero?(caption||name+' ♥'):'LOVE · '+name,l.name,l.sub+(hero&&note?' · '+note:''),C.pink,'heart.fill','love',{romantic:true,hero,photo:localFile('life_flow_love_photo_v1.jpg')});
+}
+async function bloomLoveSettings(){
+ const n=ngSettings(),i=await ngChoose('Love Flow · оформление','Отображение имени берётся из локального профиля. Фото и записи остаются на iPhone.',['Личная надпись',n.loveTheme===false?'○ Романтическая тема':'✓ Романтическая тема',n.loveRibbon===false?'○ Счётчик дома':'✓ Счётчик дома']);
+ if(i===0){const v=await ngInput('Личная надпись','Например: Наши моменты',[['Надпись',n.loveCaption||'']]);if(v)ngSave({loveCaption:v[0].slice(0,48)});}
+ else if(i===1)ngSave({loveTheme:n.loveTheme===false});else if(i===2)ngSave({loveRibbon:n.loveRibbon===false});
+}
+
 function v5CardData(key,d){
+ if(key==='love')return bloomLove(d);
  if(key==='today')return todayTile(d);
  const {now,n,wx,pc,nextSchool}=d;
  if(key==='tomorrow')return v5Tile('СЛЕДУЮЩИЙ ДЕНЬ',nextSchool?hm(nextSchool.start):'Нет уроков',nextSchool?v5DayLabel(nextSchool.start,now)+' · '+subject(nextSchool.subj):'Отдых',C.blue,'book.fill','evening');
@@ -884,7 +897,7 @@ function v5Lesson(s,other,now){
  const current=s?.current,next=s?.next||s?.upcoming,accent=other?C.pink:C.blue;
  const value=current?subject(current.subj):next?hm(next.start):'Нет уроков';
  const sub=current?(room(current.room)||'Кабинет не указан'):next?(ymd(next.start)===ymd(now)?'':v5DayLabel(next.start,now)+' · ')+subject(next.subj):'Свободно';
- return v5Tile(other?'♥ 9B':'МОЙ КЛАСС · 9C',value,sub,accent,'book.fill','school',{fraction:current?lessonFraction(s,now):null,countdown:current?+current.end:null,countdownLabel:'Звонок'});
+ return v5Tile(other?partnerName()+' · 9B':'МОЙ КЛАСС · 9C',value,sub,accent,other?'heart.fill':'book.fill','school',{romantic:other,fraction:current?lessonFraction(s,now):null,countdown:current?+current.end:null,countdownLabel:'Звонок'});
 }
 function v5Transit(d){
  if(!d.tr?.place)return [v5Tile('ТРАНСПОРТ','Нет данных','Проверь остановку',C.yellow,'tram.fill',d.mode)];
@@ -917,7 +930,7 @@ function v5Tiles(d){
  }
  if(mode==='wallet')return [v5Wallet(d)];
  if(mode==='food'){const a=todayFood(now),last=a[0];return [v5Tile('ФОТОДНЕВНИК',last?last.name:'Добавить фото',a.length+' записей сегодня',C.orange,'fork.knife','food',{photo:last?foodPhoto(last.id):null})];}
- if(mode==='love'){const t=v5CardData('love',d);return [{...t,sub:loveElapsed(now).sub+(n.loveNote?' · '+n.loveNote:''),photo:localFile('life_flow_love_photo_v1.jpg')}];}
+ if(mode==='love')return [bloomLove(d,true)];
  if(NG_MODES.includes(mode))return [v5CardData(mode,d)];
  return [v5Tile('СЕГОДНЯ','Life Flow','Открой настройки',C.blue,'sparkles','dashboard')];
 }
@@ -930,13 +943,13 @@ function v5Status(d,bg){
 }
 function v5Header(w,d,family,bg){
  const small=family==='small',big=['large','extraLarge'].includes(family),h=row(w),left=col(h);
- text(left,'LIFE FLOW 5',small?10:big?17:13,colorStyle.accent,'bold');
+ text(left,'LIFE FLOW',small?10:big?17:13,colorStyle.accent,'bold');
  text(left,SHORT_DAYS[d.now.getUTCDay()]+' '+dateText(d.now)+' · '+hm(d.now),small?8:9,C.muted);
  h.addSpacer();
  if(!d.sample){if(lifeRefreshButton(h,family,d.mode))h.addSpacer(4);modeButton(h,family);}
  w.addSpacer(small?3:4);
  const line=row(w),title=col(line);
- text(title,d.sample?'Погодная сцена':V5_LABELS[d.mode]||'Сегодня',small?11:big?21:15,C.white,'bold');
+ text(title,d.sample?'Погодная сцена':d.mode==='love'?'Наше время':V5_LABELS[d.mode]||'Сегодня',small?11:big?21:15,C.white,'bold');
  if(!small){const status=v5Status(d,bg);text(title,status.label,9,status.color,'medium');}
  line.addSpacer();
  if(d.wx){symbol(line,weatherIcon(d.wx.code,d.wx.day),small?12:big?22:17,colorStyle.accent);line.addSpacer(3);text(line,temp(d.wx.t),small?16:big?30:23,C.white,'bold');}
@@ -946,10 +959,10 @@ function v5NativeCard(parent,t,width,family,single=false,links=true){
  const small=family==='small',big=['large','extraLarge'].includes(family),pad=small?5:colorStyle.compact?5:big?10:6;
  const p=col(parent);p.size=new Size(Math.max(32,width),0);p.cornerRadius=14;p.setPadding(pad,pad,pad,pad);
  // Weather remains visible through this glass; the root owns the sole background image.
- p.backgroundColor=new Color(mixHex('#132037',t.color,.18),colorStyle.glass!==false?.40:.92);
- p.borderColor=new Color(t.color,colorStyle.glow!==false?.50:.23);p.borderWidth=.7;
+ p.cornerRadius=t.romantic?17:15;p.backgroundColor=new Color(mixHex(t.romantic?'#381C3C':'#132037',t.color,t.romantic?.23:.25),colorStyle.glass!==false?(t.romantic?.51:.43):.94);
+ p.borderColor=new Color(t.color,colorStyle.glow!==false?(t.romantic?.72:.58):.25);p.borderWidth=t.romantic?1:.8;
  if(links&&!small&&t.to)p.url=actionURL({view:'auto',mode:t.to});
- const top=row(p);symbol(top,t.icon,small?10:11,t.color);top.addSpacer(3);text(top,t.title,small?8:9,t.color,'bold');top.addSpacer();
+ const top=row(p),mark=row(top);mark.size=new Size(small?14:17,small?14:17);mark.cornerRadius=6;mark.centerAlignContent();mark.backgroundColor=new Color(t.color,.18);mark.addSpacer(small?2:3);symbol(mark,t.icon,small?10:11,t.color);mark.addSpacer(small?2:3);top.addSpacer(4);text(top,t.title,small?8:9,t.color,'bold');top.addSpacer();
  if(t.badge&&!small)text(top,t.badge,8,t.badgeColor||C.muted,'medium');
  if(t.todayRows){
   for(const [i,x] of t.todayRows.entries()){
@@ -960,11 +973,11 @@ function v5NativeCard(parent,t,width,family,single=false,links=true){
   return p;
  }
  p.addSpacer(2);
- const value=row(p);if(!small&&t.photo){try{if(t.photo.fm.fileExists(t.photo.path)){const im=value.addImage(t.photo.fm.readImage(t.photo.path));im.imageSize=new Size(big?46:32,big?46:32);im.cornerRadius=8;value.addSpacer(5);}}catch(_){}}const a=col(value);
+ const value=row(p);if(!small&&t.photo){try{if(t.photo.fm.fileExists(t.photo.path)){const im=value.addImage(t.photo.fm.readImage(t.photo.path));const side=t.hero?(big?72:46):big?46:32;im.imageSize=new Size(side,side);im.cornerRadius=t.romantic?side/2:8;value.addSpacer(5);}}catch(_){}}const a=col(value);
  if(t.countdown!=null&&t.countdownLabel==null){timer(a,t.countdown,getNow(),big?25:small?16:19,t.color);}
- else{const v=text(a,t.value,big?23:small?16:colorStyle.compact?17:19,C.white,'bold');v.minimumScaleFactor=.65;}
+ else{const v=text(a,t.value,t.hero?(big?36:small?20:27):big?23:small?16:colorStyle.compact?17:19,C.white,'bold');v.minimumScaleFactor=.65;}
  if(Number.isFinite(t.fraction)&&colorStyle.rings&&!small&&width>=110){value.addSpacer();addRing(value,clamp(t.fraction),t.color,big?31:25);}
- p.addSpacer(2);text(p,t.sub,small?8:10,C.muted);
+ p.addSpacer(2);const detail=text(p,t.sub,small?8:10,t.romantic?'#FFE0F0':C.muted);if(t.hero&&big)detail.lineLimit=2;
  if(t.countdownLabel&&!small&&t.countdown!=null){const r=row(p);text(r,t.countdownLabel,8,C.muted);r.addSpacer(3);text(r,v5Duration(t.countdown,getNow()),10,t.color,'bold');}
  if(big&&t.title==='КОМПЬЮТЕР'&&!colorStyle.compact&&colorStyle.charts){p.addSpacer(3);pcChart(p,width-pad*2);}
  return p;
@@ -974,12 +987,12 @@ function v5Footer(w,d,family,bg){
  if(d.sample){text(r,'Демонстрационные данные',9,C.muted);return;}
  if((d.mode==='morning'||d.mode==='travel')&&d.tr?.place){
   symbol(r,'location.fill',9,C.muted);r.addSpacer(3);text(r,d.tr.place.short+' → '+d.tr.place.toward,small?8:10,C.muted);
-  if(!small){r.addSpacer();text(r,gpsLabel(d.tr.gps),8,C.muted);w.addSpacer(3);const school=row(w);for(const [i,state] of [d.me,d.other].entries()){if(i)school.addSpacer(6);const n=state?.current||state?.next||state?.upcoming;if(n){text(school,i?'♥ 9B':'9C',9,i?C.pink:C.blue,'bold');school.addSpacer(2);text(school,hm(n.start)+' '+subject(n.subj),9,C.muted);}}}
+  if(!small){r.addSpacer();text(r,gpsLabel(d.tr.gps),8,C.muted);w.addSpacer(3);const school=row(w);for(const [i,state] of [d.me,d.other].entries()){if(i)school.addSpacer(6);const n=state?.current||state?.next||state?.upcoming;if(n){text(school,i?'♥ '+partnerName():'9C',9,i?C.pink:C.blue,'bold');school.addSpacer(2);text(school,hm(n.start)+' '+subject(n.subj),9,C.muted);}}}
  }else if(d.mode==='school'){
   const n=d.me?.next||d.me?.upcoming;text(r,n?'Далее · '+hm(n.start)+' '+subject(n.subj):'На сегодня всё',small?8:10,C.muted);
  }else{
   const b=d.battery;symbol(r,b?.charging?'battery.100.bolt':'battery.75percent',11,batteryColor(b));r.addSpacer(3);text(r,b?'iPhone '+b.level+'%':'iPhone —',small?8:10,batteryColor(b));r.addSpacer();
-  if(!small)text(r,d.wx&&Number.isFinite(d.wx.feels)?'Ощущ. '+temp(d.wx.feels):'Life Flow',9,C.muted);
+  if(!small){if(d.mode==='home'&&d.n.loveRibbon!==false){const l=row(r);l.url=actionURL({view:'auto',mode:'love'});symbol(l,'heart.fill',10,C.pink);l.addSpacer(3);text(l,loveElapsed(d.now).name,10,C.pink,'bold');}else text(r,d.wx&&Number.isFinite(d.wx.feels)?'Ощущ. '+temp(d.wx.feels):'Life Flow',9,C.muted);}
  }
  if(big&&!colorStyle.compact){
   w.addSpacer(5);const n=ngTaskStats(d.n,d.now),r=row(w);
@@ -991,7 +1004,7 @@ function v5Footer(w,d,family,bg){
 }
 
 function v5MiniPair(w,cards,d){
- for(let i=0;i<Math.min(2,cards.length);i++){const t=cards[i],r=row(w);r.setPadding(3,4,3,4);r.cornerRadius=8;r.backgroundColor=new Color(mixHex('#132037',t.color,.18),colorStyle.glass!==false?.40:.92);text(r,d.mode==='school'?(i?'9B':'9C'):'№'+t.title.split(' ').pop(),9,t.color,'bold');r.addSpacer(4);const v=text(r,t.value,11,C.white,'bold');v.minimumScaleFactor=.65;r.addSpacer();if(d.mode!=='school'&&t.badge)text(r,t.badge,7,t.badgeColor||C.muted);if(i===0)w.addSpacer(3);}
+ for(let i=0;i<Math.min(2,cards.length);i++){const t=cards[i],r=row(w);r.setPadding(3,4,3,4);r.cornerRadius=8;r.backgroundColor=new Color(mixHex('#132037',t.color,.18),colorStyle.glass!==false?.40:.92);text(r,d.mode==='school'?(i?'♥ 9B':'9C'):'№'+t.title.split(' ').pop(),9,t.color,'bold');r.addSpacer(4);const v=text(r,t.value,11,C.white,'bold');v.minimumScaleFactor=.65;r.addSpacer();if(d.mode!=='school'&&t.badge)text(r,t.badge,7,t.badgeColor||C.muted);if(i===0)w.addSpacer(3);}
 }
 
 function v5Render(d,family,override=''){
