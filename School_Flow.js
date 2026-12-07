@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.1
-// School Flow v16.5.1 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.2
+// School Flow v16.5.2 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -91,23 +91,45 @@ async function ekPasteCallback(){
  const a=new Alert();a.title="Завершить вход";a.message="В Safari после входа скопируй полный адрес страницы family.e-klase.lv/redirect.html и вставь сюда. Не отправляй эту ссылку другим.";a.addSecureTextField("Вставь адрес","");a.addAction("Подключить");a.addCancelAction("Отмена");
  if(await a.presentAlert()!==0)return false;return await ekFinish(a.textFieldValue(0).trim(),p);
 }
+async function ekProbe(label,url){
+ try{
+  const r=new Request(url);r.timeoutInterval=6;r.onRedirect=()=>null;r.headers={Accept:"text/html,application/json;q=0.9,*/*;q=0.8"};
+  let body="",failed=false;try{body=await r.loadString();}catch(_){failed=true;}
+  const status=Number(r.response?.statusCode)||0,headers=r.response?.headers||{};
+  const type=Object.entries(headers).find(([k])=>k.toLowerCase()==="content-type")?.[1]||"—";
+  const safeType=String(type).split(";")[0].replace(/[^a-zA-Z0-9/+. -]/g,"").slice(0,70);
+  return label+": "+(status?"HTTP "+status:"нет ответа")+" · "+safeType+" · "+body.length+" симв."+(failed?" · ошибка сети":"");
+ }catch(_){return label+": ошибка запроса";}
+}
+async function ekDiagnostics(){
+ const p=ekPending().state?ekPending():ekStart();
+ const report=(await Promise.all([
+  ekProbe("Портал","https://family.e-klase.lv/"),
+  ekProbe("Конфигурация","https://family.e-klase.lv/api/auth-config"),
+  ekProbe("OIDC","https://auth.e-klase.lv/realms/family/.well-known/openid-configuration"),
+  ekProbe("Вход",p.url)
+ ])).join("\n");
+ const a=new Alert();a.title="Диагностика E-klase";a.message=report+"\n\nВ отчёте нет пароля, токенов или адреса входа.";a.addAction("Скопировать отчёт");a.addCancelAction("Закрыть");if(await a.presentAlert()===0)Pasteboard.copyString(report);
+}
 async function ekLogin(){
- const a=new Alert();a.title="E-klase Connect";a.message="Если встроенное окно белое, используй Safari. Пароль вводится только на официальном сайте E-klase.";
- a.addAction("Войти через Safari");a.addAction("Встроенный вход");if(ekPending().state)a.addAction("Завершить вход из Safari");a.addCancelAction("Отмена");
- const mode=await a.presentAlert();if(mode===-1)return false;if(mode===2)return await ekPasteCallback();
+ const a=new Alert();a.title="E-klase Connect";a.message="Для входа открой Safari вручную, а не Brave. Если сайт снова предложит скачать пустой файл, запусти диагностику.";
+ a.addAction("Скопировать ссылку для Safari");a.addAction("Завершить вход из Safari");a.addAction("Встроенный вход");a.addAction("Диагностика");a.addAction("Проверить официальный портал");a.addCancelAction("Отмена");
+ const mode=await a.presentSheet();if(mode===-1)return false;
+ if(mode===1)return await ekPasteCallback();
+ if(mode===3){await ekDiagnostics();return false;}
+ if(mode===4){Pasteboard.copyString("https://family.e-klase.lv/");const info=new Alert();info.title="Адрес портала скопирован";info.message="Открой Safari вручную и вставь адрес. Проверь, открывается ли обычный вход E-klase. Это только проверка, не подключение School Flow.";info.addAction("OK");await info.presentAlert();return false;}
  const p=ekStart();
  if(mode===0){
-  const info=new Alert();info.title="Вход через Safari";info.message="Войди в E-klase. Если после входа появится белая страница redirect.html, это нормально: скопируй полный адрес из Safari, вернись в School Flow и выбери «Завершить вход из Safari». Не отправляй адрес в чат.";info.addAction("Открыть Safari");info.addCancelAction("Отмена");if(await info.presentAlert()!==0)return false;
-  Safari.open(p.url);return false;
+  Pasteboard.copyString(p.url);
+  const info=new Alert();info.title="Ссылка скопирована";info.message="Открой приложение Safari вручную (синий компас), вставь ссылку в адресную строку и войди. После входа скопируй полный адрес redirect.html, вернись в School Flow и выбери «Завершить вход из Safari». Не отправляй эти ссылки в чат. Если опять появится файл 0 КБ, запусти диагностику.";info.addAction("OK");await info.presentAlert();return false;
  }
  const view=new WebView();let callback="";
- // Do not cancel the callback navigation: cancelling it can leave an empty WebView.
  view.shouldAllowRequest=r=>{if(typeof r.url==="string"&&r.url.startsWith(EK_REDIRECT+"?"))callback=r.url;return true;};
  try{await view.loadURL(p.url);}catch(_){if(!callback)throw Error("LOGIN");}
  if(!callback)await view.present(true);
  if(!callback){try{const address=await view.evaluateJavaScript("location.href");if(typeof address==="string"&&address.startsWith(EK_REDIRECT+"?"))callback=address;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const e=new Alert();e.title="Вход не завершён";e.message="Если окно было пустым, выбери вход через Safari.";e.addAction("OK");await e.presentAlert();return false;
+ const e=new Alert();e.title="Вход не завершён";e.message="Если окно было пустым, проверь вход в настоящем Safari или запусти диагностику.";e.addAction("OK");await e.presentAlert();return false;
 }
 async function ekRefresh(session){if(!session.refresh)throw Error("AUTH");try{return ekStore(await ekRequest(EK_AUTH+"/token",{grant_type:"refresh_token",client_id:"web",refresh_token:session.refresh}),session);}catch(e){if(["HTTP_400","HTTP_401","HTTP_403"].includes(e.message))throw Error("AUTH");throw e;}}
 function ekNormalize(raw){
@@ -346,7 +368,7 @@ function dateText(d){return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}`;}
 async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.1</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.2</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
