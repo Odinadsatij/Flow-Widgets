@@ -1,0 +1,34 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(process.argv[2] || 'School_Flow.js', 'utf8');
+const parts = (from,to) => source.slice(source.indexOf(from),source.indexOf(to));
+const fixture = [{date:'2027-01-01',lessons:[{classJournalName:'Sports un veselība',homeTasks:[
+ {lessonDate:'2027-01-04T00:00:00',task:{text:' Run ',attachments:[{fileName:'plan.pdf'}]}},
+ {task:{text:''},attachments:['map.png']}
+]}]}];
+let cache={}, fail=false, empty=false, calls=[], refreshed=0;
+const ctx=vm.createContext({Date, readLocal:()=>structuredClone(cache),saveLocal:(_,v)=>cache=structuredClone(v),
+ ekSession:()=>({access:'synthetic',refresh:true}),ekRefresh:()=>{refreshed++;return {access:'renewed'}},
+ getNow:()=>new Date('2027-01-01T12:00Z'), ekRequest:(url,form,access)=>{
+ calls.push(url);assert.equal(form,null);
+ if(access==='synthetic')throw Error('HTTP_401');
+ if(fail&&url.includes('from=2027-01-04'))throw Error('HTTP_503');
+ return empty?[]:fixture;
+}});
+vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000;'+
+ parts('const pad =','function getNow')+source.match(/function subject\(s\) [^\n]+/)[0]+
+ parts('function ekDiaryRows','function ekUpcoming')+parts('function hwKey','function hwDay')+
+ parts('function ekSafeError','async function ekSessionReport'),ctx);
+(async()=>{
+ await vm.runInContext('refreshHomework(true)',ctx);
+ assert.equal(cache.status,'OK');assert.equal(refreshed,1);
+ assert.deepEqual(calls.map(s=>s.split('?')[1]),['from=2026-12-28&to=2027-01-03','from=2026-12-28&to=2027-01-03','from=2027-01-04&to=2027-01-10']);
+ assert.equal(vm.runInContext('hwKey("Sports un veselība")===hwKey("Sports")',ctx),true);
+ assert.equal(cache.homework.length,2);
+ assert.deepEqual(cache.homework.map(r=>[r.date,r.task,r.attachments]),[['2027-01-01','',['map.png']],['2027-01-04','Run',['plan.pdf']]]);
+ const saved=cache.homework;
+ fail=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'NETWORK');assert.deepEqual(cache.homework,saved);
+ fail=false;empty=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'FORMAT');assert.deepEqual(cache.homework,saved);
+ console.log('Synthetic diary checks passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});
