@@ -28,6 +28,13 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  assert.equal(cache.homework.length,2);
  assert.deepEqual(cache.homework.map(r=>[r.date,r.task,r.attachments]),[['2027-01-01','',['map.png']],['2027-01-04','Run',['plan.pdf']]]);
  const saved=cache.homework;
+ fixture.push({date:'2027-01-03',lessons:null});
+ fixture[0].lessons[0].homeTasks.push({task:{text:' '}});
+ cache.status='AUTH';
+ const before=calls.length;
+ await vm.runInContext('refreshHomework(false)',ctx);
+ assert.ok(calls.length>before);assert.equal(cache.status,'OK');
+ assert.deepEqual(cache.homework,saved);assert.equal(cache.parseStats.rejected,2);
  fail=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'NETWORK');assert.deepEqual(cache.homework,saved);
  fail=false;empty=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'FORMAT');assert.deepEqual(cache.homework,saved);
  console.log('Synthetic diary checks passed');
