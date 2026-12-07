@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.11
-// School Flow v16.5.11 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.12
+// School Flow v16.5.12 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -195,7 +195,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 16.5.11","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 16.5.12","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -261,11 +261,13 @@ function ekUpcoming(now=getNow()){return list(HW.homework).filter(x=>x.date>=ymd
  function hwWidgetPreview(now){
    const d=hwDay(now),rows=hwRows(d),lessons=daySchedule(d,"9c"),me=lessonState(now,"9c"),preferred=me.current||me.next;
    const l=(preferred&&ymd(preferred.start)===ymd(d)&&hwFor(d,preferred.subj).length?preferred:null)||lessons.find(x=>hwFor(d,x.subj).length);
-   const tasks=l?hwFor(d,l.subj):rows.slice(0,1);
+   const upcoming=ekUpcoming(now);
+   const tasks=l?hwFor(d,l.subj):rows.length?rows:upcoming;
    if(!tasks.length)return null;
    const first=tasks[0],value=clean(first.task).replace(/\s+/g," ")||list(first.attachments).join(", ");
-   const label=ymd(d)===ymd(now)?"Сегодня":ymd(d)===ymd(plusDays(now,1))?"Завтра":SHORT_DAYS[d.getUTCDay()]+" "+dateText(d);
-   return {title:label+" · "+subject(l?l.subj:first.subject),value:"📚 "+value+(tasks.length>1?" +"+(tasks.length-1):"")};
+   const date=new Date(first.date+"T00:00:00Z");
+   const label=first.date===ymd(now)?"Сегодня":first.date===ymd(plusDays(now,1))?"Завтра":SHORT_DAYS[date.getUTCDay()]+" "+dateText(date);
+   return {title:label+" · "+subject(l?l.subj:first.subject),value:"📚 "+value,count:upcoming.length};
  }
 
 function ekSafeError(e){const msg=String(e?.message||"");return /^(HTTP_\d{3}|AUTH|NETWORK|FORMAT|DISCOVERY_CONFIG|DISCOVERY_ENDPOINT)$/.test(msg)?msg:"UNKNOWN";}
@@ -318,7 +320,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 16.5.11","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 16.5.12","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -542,9 +544,20 @@ function readableColor(hex){const rgb=hex.slice(1).match(/../g).map(x=>parseInt(
 // Paint subtle weather artwork locally; no photos, downloads or animated image assets.
 function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=family==='large'||family==='extraLarge'?620:family==='small'?600:286;d.size=new Size(W,H);d.opaque=true;d.respectScreenScale=false;const theme=weatherTheme(now,wx),rgb=theme.colors.map(c=>readableColor(c).slice(1).match(/../g).map(v=>parseInt(v,16)));function rect(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillRect(new Rect(x,y,w,h));}function ellipse(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillEllipse(new Rect(x,y,w,h));}function hex(arr){return '#'+arr.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');}for(let y=0;y<H;y+=3){const t=y/H,i=t<theme.locations[1]?0:1,f=clamp((t-theme.locations[i])/(theme.locations[i+1]-theme.locations[i]));rect(0,y,W,3,hex(rgb[i].map((v,j)=>v+(rgb[i+1][j]-v)*f)));}const band=daylightBand(now,wx),night=['night','deepnight','evening'].includes(band),code=Number(wx?.code),snow=(code>=71&&code<=77)||code===85||code===86,rain=[51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)||code>=95,fog=code===45||code===48,cloud=code>=1&&code<=3;let seed=117;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};if(!rain&&!snow&&!fog&&code!==3){if(night){for(let i=0;i<38;i++){const x=random()*W,y=random()*H,r=.9+random()*1.7;ellipse(x,y,r,r,'#E6F2FF',.17+random()*.32);}ellipse(W-94,17,51,51,'#E2EDFF',.30);ellipse(W-80,10,49,49,hex(rgb[0]),1);}else{const y=band==='dawn'||band==='sunset'?H-94:12;for(let i=4;i>=1;i--)ellipse(W-132-i*10,y-i*10,86+i*20,86+i*20,'#FFD4A0',.035);ellipse(W-132,y,86,86,'#FFE0A6',.22);}}if(cloud||fog){for(let i=0;i<5;i++){const x=random()*W-65,y=random()*H;ellipse(x,y,160,29,fog?'#E1EBF4':'#D0E0F7',.09);ellipse(x+33,y-12,80,36,'#E1EBF4',.07);}}if(rain){for(let i=0;i<70;i++){const x=random()*W,y=random()*H;d.setStrokeColor(new Color('#A9D7FF',.12+random()*.18));d.setLineWidth(1.2);const p=new Path();p.move(new Point(x,y));p.addLine(new Point(x-4,y+11));d.addPath(p);d.strokePath();}}if(snow){for(let i=0;i<78;i++){const x=random()*W,y=random()*H,r=1.5+random()*3.5;ellipse(x,y,r,r,'#F1F8FF',.18+random()*.35);}}if(code>=95){const p=new Path();p.move(new Point(W-58,14));p.addLine(new Point(W-85,69));p.addLine(new Point(W-60,61));p.addLine(new Point(W-96,122));d.addPath(p);d.setStrokeColor(new Color('#E0C8FF',.35));d.setLineWidth(2);d.strokePath();}return d.getImage();}
 function applyWidgetBackground(w,now,wx,family){const theme=weatherTheme(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
+function drawHomework(w,now){
+ const preview=hwWidgetPreview(now), block=col(w);
+ block.url=actionURL({view:"homework"});
+ if(!preview){
+  const status=HW.status==="OK" && ekSession().access?"Нет предстоящих заданий":ekStatus();
+  text(block,"ДЗ · "+status+" ›",11,C.white,"bold");
+  return;
+ }
+ text(block,"ДЗ · "+preview.title+(preview.count>1?" · ещё "+(preview.count-1):"")+" ›",10,C.white,"bold");
+ text(block,preview.value+(HW.status==="OK"?"":" *"),12,C.green);
+}
 function makeWidget(now,wx,transit,family){const me=lessonState(now,'9c'),other=lessonState(now,'9b'),w=new ListWidget(),{width,big}=dimensions(family),pad=big?14:8,inner=width-2*pad;w.setPadding(pad,pad,pad,pad);w.spacing=0;w.url=actionURL({view:'auto'});const expected=transitPlace(me,transit?.gps);if(!expected)transit=null;else if(transit?.place?.key!==expected.key)transit={place:expected,rows:[],gps:transit?.gps||null};
 if(family.startsWith('accessory')){text(w,`9C · ${currentLabel(me)} · ${wx?temp(wx.t):'—°'}`,11,C.white,'bold');if(family==='accessoryRectangular')text(w,`9B · ${currentLabel(other)}`,10,C.pink);}
-else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:5);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();const homeworkRow=row(w);homeworkRow.url=actionURL({view:'homework'});const preview=hwWidgetPreview(now);text(homeworkRow,preview?preview.title:ekSummary(now),big?11:9,C.white,'bold');if(preview){const hwLine=row(w);hwLine.url=actionURL({view:'homework'});text(hwLine,preview.value+(HW.status==='OK'?'':' *'),big?12:9,C.green);}if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
+else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);if(!big){w.addSpacer(3);drawHomework(w,now);}w.addSpacer(big?12:4);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();if(big)drawHomework(w,now);if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
 w.refreshAfterDate=new Date(Math.floor(Date.now()/MIN)*MIN+MIN);return w;}
 // Detail screens open through Scriptable URLs. No external account or location required.
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -554,7 +567,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.11</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.12</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}

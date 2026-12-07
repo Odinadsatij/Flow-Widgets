@@ -39,5 +39,11 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  fail=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'PARTIAL');assert.ok(cache.homework.some(r=>r.task==='New'));assert.deepEqual(cache.diaryWeeks['2027-01-04'],nextWeek);
  fail=false;empty=2;const partial=cache.homework;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'FORMAT');assert.deepEqual(cache.homework,partial);
  empty=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'OK');assert.equal(cache.homework.length,0);
+ vm.runInContext(parts('function ekUpcoming','function ekSafeError'),ctx);
+ Object.assign(ctx,{daySchedule:()=>[{end:new Date('2027-01-01T18:00Z'),subj:'Math'}],lessonState:()=>({})});
+ vm.runInContext("HW.homework=[{date:'2027-01-02',subject:'Math',task:'Exercise 2'},{date:'2027-01-03',subject:'Music',task:'Listen'}]",ctx);
+ const preview=vm.runInContext('hwWidgetPreview(getNow())',ctx);
+ assert.equal(preview.title,'Завтра · Math');assert.match(preview.value,/Exercise 2/);assert.equal(preview.count,2);
+ vm.runInContext("HW.homework=[]",ctx);assert.equal(vm.runInContext('hwWidgetPreview(getNow())',ctx),null);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
