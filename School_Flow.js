@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.3
-// School Flow v16.5.3 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.4
+// School Flow v16.5.4 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -89,7 +89,7 @@ function ekPending(){try{const p=Keychain.contains(EK_PENDING)?JSON.parse(Keycha
 async function ekStart(){
  const endpoints=await ekDiscovery();
  const verifier=(UUID.string()+UUID.string()).replace(/-/g,""),state=UUID.string(),nonce=UUID.string();
- const url=endpoints.auth+"?"+ekForm({client_id:"web",response_type:"code",scope:"openid offline_access",redirect_uri:EK_REDIRECT,state,nonce,code_challenge:ekBase64Hex(sfSha256(verifier)),code_challenge_method:"S256"});
+ const url=endpoints.auth+"?"+ekForm({client_id:"web",response_type:"code",response_mode:"query",scope:"openid offline_access",redirect_uri:EK_REDIRECT,state,nonce,code_challenge:ekBase64Hex(sfSha256(verifier)),code_challenge_method:"S256"});
  const p={verifier,state,url,token:endpoints.token,issuer:endpoints.issuer,expires:Date.now()+10*MIN};Keychain.set(EK_PENDING,JSON.stringify(p));return p;
 }
 async function ekFinish(callback,p){
@@ -136,8 +136,28 @@ async function ekDiagnostics(){
  const report=lines.join("\n");
  const a=new Alert();a.title="Диагностика E-klase";a.message=report+"\n\nТолько публичные адреса и HTTP-статусы; без паролей, кодов и токенов.";a.addAction("Скопировать отчёт");a.addCancelAction("Закрыть");if(await a.presentAlert()===0)Pasteboard.copyString(report);
 }
+function ekCallbackStatus(url,p){
+ if(typeof url!=="string"||!url.startsWith(EK_REDIRECT+"?"))return "";
+ const q=ekQuery(url);
+ if(q.state!==p.state)return "other_state";
+ if(q.error)return "oidc_error";
+ return q.code?"code":"no_code";
+}
+function ekNavigationLabel(url,p){
+ if(typeof url!=="string")return "";
+ const status=ekCallbackStatus(url,p);if(status)return "callback: "+status;
+ const match=url.match(/^https:\/\/([a-z0-9.-]+)(\/[^?#]*)?/i);if(!match)return "";
+ const host=match[1].toLowerCase(),path=match[2]||"/";
+ if(!["family.e-klase.lv","auth.e-klase.lv"].includes(host))return "";
+ if(host==="family.e-klase.lv")return "family: "+(path==="/redirect.html"?"redirect":path==="/"?"portal":"other");
+ if(path==="/connect/authorize")return "auth: authorize";
+ if(/login|signin|sign-in/i.test(path))return "auth: login";
+ if(/success|continue|callback/i.test(path))return "auth: continue";
+ if(/consent/i.test(path))return "auth: consent";
+ return "auth: other";
+}
 async function ekLogin(){
- const a=new Alert();a.title="E-klase Connect";a.message="Для входа открой Safari вручную, а не Brave. Если сайт снова предложит скачать пустой файл, запусти диагностику.";
+ const a=new Alert();a.title="E-klase Connect";a.message="После успешного входа нажми Turpināt один раз, затем закрой окно крестиком. School Flow перехватит код до загрузки портала.";
  a.addAction("Скопировать ссылку для Safari");a.addAction("Завершить вход из Safari");a.addAction("Встроенный вход");a.addAction("Диагностика");a.addAction("Проверить официальный портал");a.addCancelAction("Отмена");
  const mode=await a.presentSheet();if(mode===-1)return false;
  if(mode===1)return await ekPasteCallback();
@@ -148,14 +168,25 @@ async function ekLogin(){
   Pasteboard.copyString(p.url);
   const info=new Alert();info.title="Ссылка скопирована";info.message="Открой приложение Safari вручную (синий компас), вставь ссылку в адресную строку и войди. После входа скопируй полный адрес redirect.html, вернись в School Flow и выбери «Завершить вход из Safari». Не отправляй эти ссылки в чат. Если опять появится файл 0 КБ, запусти диагностику.";info.addAction("OK");await info.presentAlert();return false;
  }
- const view=new WebView();let callback="";
- view.shouldAllowRequest=r=>{if(typeof r.url==="string"&&r.url.startsWith(EK_REDIRECT+"?"))callback=r.url;return true;};
- try{await view.loadURL(p.url);}catch(_){if(!callback)throw Error("LOGIN");}
- if(!callback)await view.present(true);
- if(!callback){try{const address=await view.evaluateJavaScript("location.href");if(typeof address==="string"&&address.startsWith(EK_REDIRECT+"?"))callback=address;}catch(_){}}
+ const info=new Alert();info.title="Завершение входа";info.message="На странице «Pieslēgšanās veiksmīga!» нажми Turpināt один раз. После этого закрой окно крестиком, даже если страница останется прежней. Если код получен, School Flow завершит вход сам.";info.addAction("Открыть E-klase");info.addCancelAction("Отмена");if(await info.presentAlert()!==0)return false;
+ const view=new WebView();let callback="",oidcError=false;const trace=[];
+ function record(url){const label=ekNavigationLabel(url,p);if(label&&trace[trace.length-1]!==label){trace.push(label);if(trace.length>20)trace.shift();}}
+ view.shouldAllowRequest=r=>{
+  const url=r.url;record(url);
+  if(callback||oidcError)return false;
+  const status=ekCallbackStatus(url,p);
+  if(status==="code"){callback=url;return false;}
+  if(status==="oidc_error"){oidcError=true;return false;}
+  return true;
+ };
+ try{await view.loadURL(p.url);}catch(_){if(!callback&&!oidcError)throw Error("LOGIN");}
+ if(!callback&&!oidcError)await view.present(true);
+ if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const e=new Alert();e.title="Вход не завершён";e.message="Если окно было пустым, проверь вход в настоящем Safari или запусти диагностику.";e.addAction("OK");await e.presentAlert();return false;
+ const report=["School Flow 16.5.4","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
+
 async function ekRefresh(session){
  if(!session.refresh||!session.issuer)throw Error("AUTH");
  try{const ep=await ekDiscovery();if(ep.issuer!==session.issuer)throw Error("AUTH");return ekStore(await ekRequest(ep.token,{grant_type:"refresh_token",client_id:"web",refresh_token:session.refresh}),session);}
@@ -397,7 +428,7 @@ function dateText(d){return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}`;}
 async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.3</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.4</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
