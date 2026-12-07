@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.4.0
-// School Flow v16.4 Smart GPS — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.0
+// School Flow v16.5 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -41,6 +41,87 @@ function localFile(name) { const fm=FileManager.local(); return {fm,path:fm.join
 function readLocal(name) { try { const {fm,path}=localFile(name); return fm.fileExists(path) ? JSON.parse(fm.readString(path)) : null; } catch (_) { return null; } }
 function saveLocal(name,data) { try { const {fm,path}=localFile(name); fm.writeString(path,JSON.stringify(data)); } catch (_) {} }
 let USER={}, DIARY={};
+function sfSha256(input){
+ const b=Array.from(encodeURIComponent(input).replace(/%([0-9A-F]{2})/g,(_,v)=>String.fromCharCode(parseInt(v,16))),c=>c.charCodeAt(0));
+ const len=b.length*8;b.push(128);while(b.length%64!==56)b.push(0);for(let i=7;i>=0;i--)b.push(Math.floor(len/2**(8*i))&255);
+ const K=[],H=[];for(let n=2;K.length<64;n++){let p=true;for(let j=2;j*j<=n;j++)if(n%j===0){p=false;break;}if(p){if(H.length<8)H.push((Math.sqrt(n)%1*4294967296)|0);K.push((Math.cbrt(n)%1*4294967296)|0);}}
+ const r=(x,n)=>(x>>>n)|(x<<(32-n));for(let o=0;o<b.length;o+=64){const w=[];for(let i=0;i<16;i++)w[i]=(b[o+4*i]<<24)|(b[o+4*i+1]<<16)|(b[o+4*i+2]<<8)|b[o+4*i+3];for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(r(x,7)^r(x,18)^(x>>>3))+w[i-7]+(r(y,17)^r(y,19)^(y>>>10)))|0;}let [a,c,d,e,g,h,j,k]=H;for(let i=0;i<64;i++){const t1=(k+(r(g,6)^r(g,11)^r(g,25))+((g&h)^(~g&j))+K[i]+w[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&c)^(a&d)^(c&d)))|0;k=j;j=h;h=g;g=(e+t1)|0;e=d;d=c;c=a;a=(t1+t2)|0;}[a,c,d,e,g,h,j,k].forEach((v,i)=>H[i]=(H[i]+v)|0);}
+ return H.map(x=>(x>>>0).toString(16).padStart(8,"0")).join("");
+}
+
+// E-klase Connect: read-only OIDC PKCE + homework JSON. No third-party server.
+// Endpoint and response contract: github.com/makkaX2/eklase-sdk (ISC).
+const EK_AUTH="https://auth.e-klase.lv/realms/family/protocol/openid-connect";
+const EK_REDIRECT="https://family.e-klase.lv/redirect.html";
+const EK_KEY="school-flow.eklase.session.v1", EK_FILE="school_homework.json", EK_TTL=30*MIN;
+let HW={};
+function ekSession(){try{return Keychain.contains(EK_KEY)?obj(JSON.parse(Keychain.get(EK_KEY))):{};}catch(_){return {};}}
+function ekStore(raw,previous={}){
+ if(typeof raw.access_token!=="string"||!raw.access_token)throw Error("AUTH");
+ const t={access:raw.access_token,refresh:typeof raw.refresh_token==="string"?raw.refresh_token:previous.refresh||"",expires:Date.now()+Math.max(1,Number(raw.expires_in)||300)*1000};
+ Keychain.set(EK_KEY,JSON.stringify(t));return t;
+}
+function ekForm(data){return Object.entries(data).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");}
+function ekQuery(url){const result={};for(const piece of (url.split("?")[1]||"").split("#")[0].split("&")){const n=piece.indexOf("=");if(n>0){try{result[decodeURIComponent(piece.slice(0,n))]=decodeURIComponent(piece.slice(n+1).replace(/\+/g," "));}catch(_){}}}return result;}
+async function ekRequest(url,form,access){
+ const r=new Request(url);r.timeoutInterval=8;r.onRedirect=()=>null;r.headers={Accept:"application/json"};
+ if(form){r.method="POST";r.headers["Content-Type"]="application/x-www-form-urlencoded";r.body=ekForm(form);}
+ if(access)r.headers.Authorization="Bearer "+access;
+ let body;try{body=await r.loadString();}catch(_){throw Error("NETWORK");}
+ const status=Number(r.response?.statusCode);if(status!==200)throw Error("HTTP_"+status);
+ try{return JSON.parse(body);}catch(_){throw Error("FORMAT");}
+}
+function ekBase64Hex(hex){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";let out="",v=0,bits=0;for(let i=0;i<hex.length;i+=2){v=(v<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=6){bits-=6;out+=chars[(v>>>bits)&63];}}if(bits)out+=chars[(v<<(6-bits))&63];return out;}
+async function ekLogin(){
+ const a=new Alert();a.title="E-klase Connect";a.message="Войди на официальном сайте E-klase. После входа закрой окно кнопкой Done (Готово). Пароль School Flow не сохраняет.";a.addAction("Войти");a.addCancelAction("Отмена");if(await a.presentAlert()!==0)return false;
+ const verifier=(UUID.string()+UUID.string()).replace(/-/g,""),state=UUID.string(),nonce=UUID.string();
+ const url=EK_AUTH+"/auth?"+ekForm({client_id:"web",response_type:"code",scope:"openid offline_access",redirect_uri:EK_REDIRECT,state,nonce,code_challenge:ekBase64Hex(sfSha256(verifier)),code_challenge_method:"S256"});
+ const view=new WebView();let callback="";
+ view.shouldAllowRequest=r=>{if(typeof r.url==="string"&&r.url.startsWith(EK_REDIRECT+"?")){callback=r.url;return false;}return true;};
+ try{await view.loadURL(url);}catch(_){if(!callback)throw Error("LOGIN");}
+ if(!callback)await view.present(true);
+ if(!callback)return false;
+ const q=ekQuery(callback);if(q.state!==state||!q.code||q.error)throw Error("AUTH");
+ ekStore(await ekRequest(EK_AUTH+"/token",{grant_type:"authorization_code",client_id:"web",redirect_uri:EK_REDIRECT,code_verifier:verifier,code:q.code}));
+ HW={};saveLocal(EK_FILE,HW);return true;
+}
+async function ekRefresh(session){if(!session.refresh)throw Error("AUTH");try{return ekStore(await ekRequest(EK_AUTH+"/token",{grant_type:"refresh_token",client_id:"web",refresh_token:session.refresh}),session);}catch(e){if(["HTTP_400","HTTP_401","HTTP_403"].includes(e.message))throw Error("AUTH");throw e;}}
+function ekNormalize(raw){
+ if(!Array.isArray(raw))throw Error("FORMAT");const seen=new Set(),rows=[];
+ for(const item of raw){const date=clean(item?.lessonDate).slice(0,10),subj=clean(item?.journalName),task=clean(item?.task?.text),attachments=list(item?.task?.attachments).map(a=>clean(a?.name)).filter(Boolean);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!subj||(!task&&!attachments.length))continue;
+ const id=String(item.id??[date,subj,task].join("|"));if(seen.has(id))continue;seen.add(id);rows.push({id,date,subject:subj,task,attachments});}
+ if(raw.length&&!rows.length)throw Error("FORMAT");return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject));
+}
+function ekUpcoming(now=getNow()){return list(HW.homework).filter(x=>x.date>=ymd(now));}
+async function refreshHomework(force=false){
+ HW=obj(readLocal(EK_FILE));let session=ekSession();if(!session.access)return;
+ if(HW.status==="AUTH"&&!force)return;if(Number(HW.retryAt)>Date.now())return;
+ if(!force&&Date.now()-Number(HW.lastAttempt||0)<EK_TTL)return;
+ HW.lastAttempt=Date.now();
+ try{if(session.expires<Date.now()+30000)session=await ekRefresh(session);
+ let raw;try{raw=await ekRequest("https://family.e-klase.lv/api/home-tasks",null,session.access);}catch(e){if(e.message!=="HTTP_401")throw e;session=await ekRefresh(session);raw=await ekRequest("https://family.e-klase.lv/api/home-tasks",null,session.access);}
+ HW={homework:ekNormalize(raw),updatedAt:Date.now(),lastAttempt:Date.now(),status:"OK",retryAt:0};
+ }catch(e){HW.status=e.message==="HTTP_401"?"AUTH":e.message==="HTTP_429"?"LIMIT":e.message==="HTTP_403"?"PERMISSION":e.message==="AUTH"?"AUTH":e.message==="FORMAT"?"FORMAT":"NETWORK";if(HW.status==="LIMIT")HW.retryAt=Date.now()+60*MIN;}
+ saveLocal(EK_FILE,HW);
+}
+function ekStatus(){
+ if(!ekSession().access)return "Не подключено";
+ if(HW.status==="AUTH")return "Нужен повторный вход";if(HW.status==="PERMISSION")return "E-klase не разрешил доступ";if(HW.status==="LIMIT")return "Лимит запросов; повтор позже";if(HW.status==="FORMAT")return "Неизвестный формат E-klase";if(HW.status==="NETWORK")return "Нет связи; сохранённые данные";
+ return HW.updatedAt?"Обновлено: "+new Date(HW.updatedAt).toLocaleString("ru-RU",{timeZone:TZ}):"Ещё не синхронизировано";
+}
+function ekSummary(now){return !ekSession().access?"E-klase · подключить ›":HW.status==="AUTH"?"E-klase · войти снова ›":!HW.updatedAt?"E-klase · домашние задания ›":"Домашка: "+ekUpcoming(now).length+(HW.status==="OK"?"":"*")+" ›";}
+function ekLink(){return '<section><a style="color:#9ed7ff;font-weight:700" href="'+esc(actionURL({view:"homework"}))+'">E-klase · домашние задания →</a><div class="sub">'+esc(ekStatus())+'</div><div class="muted">После нажатия закрой окно кнопкой Done.</div></section>';}
+async function homeworkDetails(){
+ await refreshHomework(false);const a=new Alert();a.title="E-klase · Mājasdarbi";a.message=ekStatus();a.addAction("Посмотреть задания");a.addAction(ekSession().access?"Войти заново":"Подключить E-klase");a.addAction("Обновить");a.addDestructiveAction("Отключить и очистить домашку");a.addCancelAction("Закрыть");
+ const choice=await a.presentSheet();if(choice===-1)return;
+ if(choice===3){const confirm=new Alert();confirm.title="Удалить локальную сессию и домашку?";confirm.addDestructiveAction("Удалить");confirm.addCancelAction("Отмена");if(await confirm.presentAlert()===0){if(Keychain.contains(EK_KEY))Keychain.remove(EK_KEY);HW={};saveLocal(EK_FILE,HW);}return;}
+ if(choice===1){try{if(await ekLogin())await refreshHomework(true);}catch(_){const e=new Alert();e.title="Вход не завершён";e.message="Не удалось получить сессию E-klase. Проверь вход и попробуй снова.";e.addAction("OK");await e.presentAlert();}}
+ if(choice===2)await refreshHomework(true);
+ const rows=ekUpcoming().map(x=>'<div class="item"><div class="num">'+esc(x.date.slice(8,10)+"."+x.date.slice(5,7))+'</div><div class="name">'+esc(x.subject)+'<div class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.task)+'</div>'+list(x.attachments).map(n=>'<div class="muted">📎 '+esc(n)+'</div>').join("")+'</div></div>').join("");
+ await presentDetails("Mājasdarbi",ekStatus(),'<section><h2>Предстоящие задания</h2>'+(rows||'<div class="sub">'+(HW.updatedAt?"Нет заданий в сохранённом списке":"Нет полученных данных")+'</div>')+'</section><div class="foot">Список доступных заданий E-klase. Вложения показаны по названию.</div>');
+}
+
 // Read only schedule-related settings. The old files are not changed or deleted.
 async function loadSchedule() {
   USER=obj(readLocal("school_config.json"));
@@ -232,7 +313,7 @@ function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=famil
 function applyWidgetBackground(w,now,wx,family){const theme=weatherTheme(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
 function makeWidget(now,wx,transit,family){const me=lessonState(now,'9c'),other=lessonState(now,'9b'),w=new ListWidget(),{width,big}=dimensions(family),pad=big?14:8,inner=width-2*pad;w.setPadding(pad,pad,pad,pad);w.spacing=0;w.url=actionURL({view:'auto'});const expected=transitPlace(me,transit?.gps);if(!expected)transit=null;else if(transit?.place?.key!==expected.key)transit={place:expected,rows:[],gps:transit?.gps||null};
 if(family.startsWith('accessory')){text(w,`9C · ${currentLabel(me)} · ${wx?temp(wx.t):'—°'}`,11,C.white,'bold');if(family==='accessoryRectangular')text(w,`9B · ${currentLabel(other)}`,10,C.pink);}
-else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:5);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();if(big){const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
+else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:5);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();const homeworkRow=row(w);homeworkRow.url=actionURL({view:'homework'});text(homeworkRow,ekSummary(now),big?10:9,C.white,'bold');if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
 w.refreshAfterDate=new Date(Math.floor(Date.now()/MIN)*MIN+MIN);return w;}
 // Detail screens open through Scriptable URLs. No external account or location required.
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -241,8 +322,8 @@ function dateText(d){return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}`;}
 async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.3</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
-  const view=new WebView();await view.loadHTML(html);await view.present(true);
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
 function tabPanel(group,i,active,body){return `<section data-group="${group}" data-index="${i}" ${i===active?"":"hidden"}>${body}</section>`;}
@@ -301,6 +382,9 @@ async function main(){
   const q=obj(args.queryParameters);
   const force=isRefresh||q.refresh==="1";
   await loadSchedule();
+  HW=obj(readLocal(EK_FILE));
+  if(!config.runsInWidget&&!action&&q.view==="homework"){await homeworkDetails();return;}
+  await refreshHomework(force);
   if(!config.runsInWidget&&!action&&!force&&q.view!=="preview"){
     // Direct launches (including the old widget's Run Script setting) also open the right page.
     if(q.view==="class"&&["9c","9b"].includes(q.cls))await classDetails(q.cls,getNow());
