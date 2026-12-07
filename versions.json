@@ -8,10 +8,10 @@
       "notes": "Bloom: новые цветовые палитры Blossom и Prism, розовое сияние и сердца Love Flow, личная надпись, фото и счётчик дома, персональная школьная карточка из локального профиля. Улучшены фон и карточки."
     },
     "school": {
-      "version": "16.5.5",
+      "version": "16.5.6",
       "file": "School_Flow.js",
-      "sha256": "8039b1ce5d623076daf8b937c2b8a48df2d65dd421d57a084f6e198f5a6a934b",
-      "notes": "E-klase: прямой запрос домашних заданий без преждевременного обновления токена, раздельные ошибки HTTP и диагностика сессии без секретов."
+      "sha256": "acb4ebadc3a301072e4aa78459c98135d9a2b6562231fc7307daf05c55753bbc",
+      "notes": "E-klase: исправлена установка Authorization и Content-Type единым объектом Request.headers; scope profile при новом входе, диагностика WWW-Authenticate и API /user."
     }
   }
 }
