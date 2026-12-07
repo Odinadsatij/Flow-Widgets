@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.6
-// School Flow v16.5.6 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.7
+// School Flow v16.5.7 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -195,7 +195,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 16.5.6","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 16.5.7","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -212,6 +212,32 @@ function ekNormalize(raw){
  if(raw.length&&!rows.length)throw Error("FORMAT");return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject));
 }
 function ekUpcoming(now=getNow()){return list(HW.homework).filter(x=>x.date>=ymd(now));}
+
+ // Personal homework is matched to 9C, never 9B.
+ function hwKey(s){
+   const key=subject(clean(s)).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-zа-яё0-9]+/g," ").trim();
+   const aliases={"matem":"matematika","математика":"matematika","latv val":"latviesu valoda","latviesu val":"latviesu valoda","anglu val":"anglu valoda","anglu":"anglu valoda","krievu val":"krievu valoda","vacu val":"vacu valoda","latvijas un pasaules vesture":"vesture","latvijas un pas vesture":"vesture","sports un veseliba":"sports","klases audzinasanas stunda":"klases stunda","klases audzinasanas st":"klases stunda","klases st":"klases stunda","dizains un tehnol":"dizains un tehnologijas","socialas zin":"socialas zinibas"};
+   return aliases[key]||key;
+ }
+ function hwDay(now){
+   const today=midnight(now);
+   if(daySchedule(today,"9c").some(l=>l.end>now))return today;
+   for(let i=1;i<=7;i++){const d=plusDays(today,i);if(daySchedule(d,"9c").length)return d;}
+   return plusDays(today,1);
+ }
+ function hwRows(d){return list(HW.homework).filter(x=>x.date===ymd(d));}
+ function hwFor(d,subj){const key=hwKey(subj);return key?hwRows(d).filter(x=>hwKey(x.subject)===key):[];}
+ function hwMarkup(tasks){return tasks.map(x=>'<div class="hw"><div class="hwtitle">📚 Домашнее задание</div><div class="hwtext">'+esc(x.task||"")+'</div>'+list(x.attachments).map(n=>'<div class="muted">📎 '+esc(n)+'</div>').join("")+'</div>').join("");}
+ function hwWidgetPreview(now){
+   const d=hwDay(now),rows=hwRows(d),lessons=daySchedule(d,"9c"),me=lessonState(now,"9c"),preferred=me.current||me.next;
+   const l=(preferred&&ymd(preferred.start)===ymd(d)&&hwFor(d,preferred.subj).length?preferred:null)||lessons.find(x=>hwFor(d,x.subj).length);
+   const tasks=l?hwFor(d,l.subj):rows.slice(0,1);
+   if(!tasks.length)return null;
+   const first=tasks[0],value=clean(first.task).replace(/\s+/g," ")||list(first.attachments).join(", ");
+   const label=ymd(d)===ymd(now)?"Сегодня":ymd(d)===ymd(plusDays(now,1))?"Завтра":SHORT_DAYS[d.getUTCDay()]+" "+dateText(d);
+   return {title:label+" · "+subject(l?l.subj:first.subject),value:"📚 "+value+(tasks.length>1?" +"+(tasks.length-1):"")};
+ }
+
 function ekSafeError(e){const msg=String(e?.message||"");return /^(HTTP_\d{3}|AUTH|NETWORK|FORMAT|DISCOVERY_CONFIG|DISCOVERY_ENDPOINT)$/.test(msg)?msg:"UNKNOWN";}
 async function refreshHomework(force=false){
  HW=obj(readLocal(EK_FILE));let session=ekSession();if(!session.access)return;
@@ -240,7 +266,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 16.5.6","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["home-tasks","home-tasks retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 16.5.7","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["home-tasks","home-tasks retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  lines.push("WWW-Authenticate: "+(["invalid_token","insufficient_scope","invalid_request","bearer","other","none"].includes(HW.challenge)?HW.challenge:"не проверен"));
  if(session.access){try{await ekRequest("https://family.e-klase.lv/api/user",null,session.access);lines.push("API /user: HTTP_200");}catch(e){lines.push("API /user: "+ekSafeError(e));}}
@@ -261,8 +287,9 @@ async function homeworkDetails(){
  if(choice===1){try{if(await ekLogin())await refreshHomework(true);}catch(_){const e=new Alert();e.title="Вход не завершён";e.message="Не удалось получить сессию E-klase. Код: "+(["CALLBACK","AUTH","LOGIN","NETWORK","FORMAT","HTTP_400","HTTP_401","HTTP_403","HTTP_404","HTTP_429","DISCOVERY_CONFIG","DISCOVERY_ENDPOINT"].includes(_.message)?_.message:"UNKNOWN")+". Попробуй новый вход через Safari.";e.addAction("OK");await e.presentAlert();}}
  if(choice===2)await refreshHomework(true);
  if(HW.status==="AUTH"&&HW.detail)await ekSessionReport();
- const rows=ekUpcoming().map(x=>'<div class="item"><div class="num">'+esc(x.date.slice(8,10)+"."+x.date.slice(5,7))+'</div><div class="name">'+esc(x.subject)+'<div class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.task)+'</div>'+list(x.attachments).map(n=>'<div class="muted">📎 '+esc(n)+'</div>').join("")+'</div></div>').join("");
- await presentDetails("Mājasdarbi",ekStatus(),'<section><h2>Предстоящие задания</h2>'+(rows||'<div class="sub">'+(HW.updatedAt?"Нет заданий в сохранённом списке":"Нет полученных данных")+'</div>')+'</section><div class="foot">Список доступных заданий E-klase. Вложения показаны по названию.</div>');
+ const selected=hwDay(getNow());
+ const rows=ekUpcoming().filter(x=>x.date!==ymd(selected)).map(x=>'<div class="item"><div class="num">'+esc(x.date.slice(8,10)+"."+x.date.slice(5,7))+'</div><div class="name">'+esc(x.subject)+'<div class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.task)+'</div>'+list(x.attachments).map(n=>'<div class="muted">📎 '+esc(n)+'</div>').join("")+'</div></div>').join("");
+ await presentDetails("Mājasdarbi",ekStatus(),'<section><div class="sub">'+esc(FULL_DAYS[selected.getUTCDay()]+" · "+dateText(selected))+'</div>'+classDayBody("9c",selected,getNow())+'</section><section><h2>Другие предстоящие задания</h2>'+(rows||'<div class="sub">'+(HW.updatedAt?"Нет других заданий в сохранённом списке":"Нет полученных данных")+'</div>')+'</section><div class="foot">Список доступных заданий E-klase. Вложения показаны по названию.</div>');
 }
 
 // Read only schedule-related settings. The old files are not changed or deleted.
@@ -456,7 +483,7 @@ function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=famil
 function applyWidgetBackground(w,now,wx,family){const theme=weatherTheme(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
 function makeWidget(now,wx,transit,family){const me=lessonState(now,'9c'),other=lessonState(now,'9b'),w=new ListWidget(),{width,big}=dimensions(family),pad=big?14:8,inner=width-2*pad;w.setPadding(pad,pad,pad,pad);w.spacing=0;w.url=actionURL({view:'auto'});const expected=transitPlace(me,transit?.gps);if(!expected)transit=null;else if(transit?.place?.key!==expected.key)transit={place:expected,rows:[],gps:transit?.gps||null};
 if(family.startsWith('accessory')){text(w,`9C · ${currentLabel(me)} · ${wx?temp(wx.t):'—°'}`,11,C.white,'bold');if(family==='accessoryRectangular')text(w,`9B · ${currentLabel(other)}`,10,C.pink);}
-else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:5);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();const homeworkRow=row(w);homeworkRow.url=actionURL({view:'homework'});text(homeworkRow,ekSummary(now),big?10:9,C.white,'bold');if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
+else{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:5);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big);}}else{classPair(w,me,other,now,inner,big);w.addSpacer(big?14:6);footerSchool(w,me,now,inner,big);if(big&&me.last){w.addSpacer(8);progress(w,schoolFraction(me,now),C.green,inner,5);}}w.addSpacer();const homeworkRow=row(w);homeworkRow.url=actionURL({view:'homework'});const preview=hwWidgetPreview(now);text(homeworkRow,preview?preview.title:ekSummary(now),big?11:9,C.white,'bold');if(preview){const hwLine=row(w);hwLine.url=actionURL({view:'homework'});text(hwLine,preview.value+(HW.status==='OK'?'':' *'),big?12:9,C.green);}if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
 w.refreshAfterDate=new Date(Math.floor(Date.now()/MIN)*MIN+MIN);return w;}
 // Detail screens open through Scriptable URLs. No external account or location required.
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -465,24 +492,29 @@ function dateText(d){return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}`;}
 async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.6</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.7</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
 function tabPanel(group,i,active,body){return `<section data-group="${group}" data-index="${i}" ${i===active?"":"hidden"}>${body}</section>`;}
 function classDayBody(cls,d,now){
-  const lessons=daySchedule(d,cls);
+  const lessons=daySchedule(d,cls),seen=new Set();
   const rows=lessons.map(l=>{
+    const tasks=cls==='9c'?hwFor(d,l.subj).filter(x=>!seen.has(x.id)):[];tasks.forEach(x=>seen.add(x.id));
     const current=l.start<=now&&now<l.end,done=l.end<=now;
-    return `<div class="item ${current?"active":done?"done":""}"><div class="num">${esc(l.n)}<div class="muted">${hm(l.start)}</div></div><div class="name">${esc(l.subj)}<div class="muted">${hm(l.start)}–${hm(l.end)} · ${esc(room(l.room)||"Кабинет не указан")}</div></div>${current?'<span class="tag">СЕЙЧАС</span>':""}</div>`;
+    return `<div class="item ${current?"active":done?"done":""}"><div class="num">${esc(l.n)}<div class="muted">${hm(l.start)}</div></div><div class="name">${esc(l.subj)}<div class="muted">${hm(l.start)}–${hm(l.end)} · ${esc(room(l.room)||"Кабинет не указан")}</div>${hwMarkup(tasks)}</div>${current?'<span class="tag">СЕЙЧАС</span>':""}</div>`;
   }).join("");
-  return `<h2 style="color:${cls==="9b"?C.pink:C.blue}">${cls==="9b"?("9B · "+FLOW_PROFILE.otherName):"9C · Мой класс"}</h2>${rows||'<div class="sub">Уроков нет</div>'}${lessons.length?`<div class="foot">Конец занятий: ${hm(lessons[lessons.length-1].end)}</div>`:""}`;
+  const unmatched=cls==="9c"?hwRows(d).filter(x=>!seen.has(x.id)):[];
+  const extra=unmatched.map(x=>`<div class="item"><div class="name">${esc(x.subject)}${hwMarkup([x])}</div></div>`).join("");
+  return `<h2 style="color:${cls==="9b"?C.pink:C.blue}">${cls==="9b"?("9B · "+FLOW_PROFILE.otherName):"9C · Мой класс"}</h2>${rows||'<div class="sub">Уроков нет</div>'}${extra?'<div class="foot">Задания без совпадения в расписании</div>'+extra:""}${cls==="9c"&&!HW.updatedAt?'<div class="sub">Домашние задания ещё не синхронизированы</div>':""}${lessons.length?`<div class="foot">Конец занятий: ${hm(lessons[lessons.length-1].end)}</div>`:""}`;
 }
 async function classDetails(cls,now){
-  const days=Array.from({length:7},(_,i)=>plusDays(midnight(now),i));
+  const days=Array.from({length:8},(_,i)=>plusDays(midnight(now),i));
   const classes=cls==="both"?["9c","9b"]:[cls];
-  const body=tabs("day",days.map((d,i)=>i===0?"Сегодня":i===1?"Завтра":`${SHORT_DAYS[d.getUTCDay()]} ${dateText(d)}`),0)+days.map((d,i)=>tabPanel("day",i,0,`<div class="sub" style="margin-bottom:14px">${FULL_DAYS[d.getUTCDay()]} · ${dateText(d)}</div>`+classes.map(c=>classDayBody(c,d,now)).join('<hr style="border:0;border-top:1px solid #314055;margin:22px 0">'))).join("");
-  await presentDetails(cls==="both"?"9C и 9B":cls==="9b"?("9B · "+FLOW_PROFILE.otherName):"9C · Мой класс","Расписание на ближайшие 7 дней · время Риги",body);
+  const active=cls==="9b"?0:Math.max(0,days.findIndex(d=>ymd(d)===ymd(hwDay(now))));
+  const body=tabs("day",days.map((d,i)=>i===0?"Сегодня":i===1?"Завтра":`${SHORT_DAYS[d.getUTCDay()]} ${dateText(d)}`),active)+days.map((d,i)=>tabPanel("day",i,active,`<div class="sub" style="margin-bottom:14px">${FULL_DAYS[d.getUTCDay()]} · ${dateText(d)}</div>`+classes.map(c=>classDayBody(c,d,now)).join('<hr style="border:0;border-top:1px solid #314055;margin:22px 0">'))).join("");
+  await presentDetails(cls==="both"?"9C и 9B":cls==="9b"?("9B · "+FLOW_PROFILE.otherName):"9C · Мой класс","Расписание · домашние задания · время Риги",body);
 }
 function departuresForDay(place,route,day,now){
   // Services after 24:00 belong to the following calendar date.
