@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.5
-// School Flow v16.5.5 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.6
+// School Flow v16.5.6 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -63,12 +63,24 @@ function ekStore(raw,previous={}){
 }
 function ekForm(data){return Object.entries(data).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");}
 function ekQuery(url){const result={};for(const piece of (url.split("?")[1]||"").split("#")[0].split("&")){const n=piece.indexOf("=");if(n>0){try{result[decodeURIComponent(piece.slice(0,n))]=decodeURIComponent(piece.slice(n+1).replace(/\+/g," "));}catch(_){}}}return result;}
+function ekHttpError(r,status){
+ const e=Error("HTTP_"+status);
+ try{const h=Object.entries(r.response?.headers||{}).find(([k])=>k.toLowerCase()==="www-authenticate")?.[1]||"";
+ const match=String(h).match(/\berror\s*=\s*"?([a-z_]+)"?/i);
+ e.challenge=match&&["invalid_token","insufficient_scope","invalid_request"].includes(match[1])?match[1]:/\bBearer\b/i.test(String(h))?"bearer":h?"other":"none";
+ }catch(_){e.challenge="none";}
+ return e;
+}
 async function ekRequest(url,form,access){
- const r=new Request(url);r.timeoutInterval=8;r.onRedirect=()=>null;r.headers={Accept:"application/json"};
- if(form){r.method="POST";r.headers["Content-Type"]="application/x-www-form-urlencoded";r.body=ekForm(form);}
- if(access)r.headers.Authorization="Bearer "+access;
- let body;try{body=await r.loadString();}catch(_){const status=Number(r.response?.statusCode);throw Error(status>=400?"HTTP_"+status:"NETWORK");}
- const status=Number(r.response?.statusCode);if(status!==200)throw Error("HTTP_"+status);
+ const r=new Request(url);r.timeoutInterval=8;r.onRedirect=()=>null;
+ // Scriptable bridges Request properties; mutating a returned headers object
+ // may modify only a copy. Construct all headers before assigning once.
+ const headers={Accept:"application/json"};
+ if(form){r.method="POST";headers["Content-Type"]="application/x-www-form-urlencoded";r.body=ekForm(form);}
+ if(access)headers.Authorization="Bearer "+access;
+ r.headers=headers;
+ let body;try{body=await r.loadString();}catch(_){const status=Number(r.response?.statusCode);throw status>=400?ekHttpError(r,status):Error("NETWORK");}
+ const status=Number(r.response?.statusCode);if(status!==200)throw ekHttpError(r,status);
  try{return JSON.parse(body);}catch(_){throw Error("FORMAT");}
 }
 function ekTrustedEndpoint(url){
@@ -89,7 +101,7 @@ function ekPending(){try{const p=Keychain.contains(EK_PENDING)?JSON.parse(Keycha
 async function ekStart(){
  const endpoints=await ekDiscovery();
  const verifier=(UUID.string()+UUID.string()).replace(/-/g,""),state=UUID.string(),nonce=UUID.string();
- const url=endpoints.auth+"?"+ekForm({client_id:"web",response_type:"code",response_mode:"query",scope:"openid offline_access",redirect_uri:EK_REDIRECT,state,nonce,code_challenge:ekBase64Hex(sfSha256(verifier)),code_challenge_method:"S256"});
+ const url=endpoints.auth+"?"+ekForm({client_id:"web",response_type:"code",response_mode:"query",scope:"openid profile offline_access",redirect_uri:EK_REDIRECT,state,nonce,code_challenge:ekBase64Hex(sfSha256(verifier)),code_challenge_method:"S256"});
  const p={verifier,state,url,token:endpoints.token,issuer:endpoints.issuer,expires:Date.now()+10*MIN};Keychain.set(EK_PENDING,JSON.stringify(p));return p;
 }
 async function ekFinish(callback,p){
@@ -183,7 +195,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 16.5.5","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 16.5.6","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -220,7 +232,7 @@ async function refreshHomework(force=false){
   HW={homework:ekNormalize(raw),updatedAt:Date.now(),lastAttempt:Date.now(),status:"OK",retryAt:0,stage:"home-tasks",detail:"HTTP_200",firstError:""};
  }catch(e){
   const detail=ekSafeError(e);
-  HW.stage=stage;HW.detail=detail;HW.firstError=firstError;
+  HW.stage=stage;HW.detail=detail;HW.firstError=firstError;HW.challenge=["invalid_token","insufficient_scope","invalid_request","bearer","other","none"].includes(e.challenge)?e.challenge:"none";
   HW.status=["AUTH","HTTP_401"].includes(detail)?"AUTH":detail==="HTTP_429"?"LIMIT":detail==="HTTP_403"?"PERMISSION":detail==="FORMAT"?"FORMAT":"NETWORK";
   if(HW.status==="LIMIT")HW.retryAt=Date.now()+60*MIN;
  }
@@ -228,8 +240,10 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 16.5.5","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["home-tasks","home-tasks retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 16.5.6","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["home-tasks","home-tasks retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
+ lines.push("WWW-Authenticate: "+(["invalid_token","insufficient_scope","invalid_request","bearer","other","none"].includes(HW.challenge)?HW.challenge:"не проверен"));
+ if(session.access){try{await ekRequest("https://family.e-klase.lv/api/user",null,session.access);lines.push("API /user: HTTP_200");}catch(e){lines.push("API /user: "+ekSafeError(e));}}
  const report=lines.join("\n"),a=new Alert();a.title="Диагностика сессии";a.message=report+"\n\nБез паролей, токенов, ID и домашних заданий.";a.addAction("Скопировать отчёт");a.addCancelAction("Закрыть");if(await a.presentAlert()===0)Pasteboard.copyString(report);
 }
 function ekStatus(){
@@ -451,7 +465,7 @@ function dateText(d){return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}`;}
 async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.5</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.6</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
