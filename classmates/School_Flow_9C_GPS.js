@@ -32,6 +32,8 @@ const BASE_SCHEDULE = {
 
   }
 };
+// The published 9C timetable applies only through the 2026/27 school year.
+const TERM_END = "2027-06-11";
 const BASE_OVERRIDES = [
   { from: "2026-12-21", to: "2027-01-03", off: true, reason: "Зимние каникулы" },
   { from: "2027-03-08", to: "2027-03-12", off: true, reason: "Весенние каникулы" },
@@ -68,7 +70,7 @@ function localFile(name) { const fm=FileManager.local(); return {fm,path:fm.join
 function readLocal(name) { try { const {fm,path}=localFile(name); return fm.fileExists(path) ? JSON.parse(fm.readString(path)) : null; } catch (_) { return null; } }
 function saveLocal(name,data) { try { const {fm,path}=localFile(name); fm.writeString(path,JSON.stringify(data)); } catch (_) {} }
 // Shared class timetable only. No personal configuration or diary is read.
-function daySchedule(d,cls='9c') { const date=ymd(d), weekday=d.getUTCDay(); if(BASE_OVERRIDES.some(x=>x.off&&x.from<=date&&date<=x.to)||HOLIDAYS[`${d.getUTCMonth()+1}-${d.getUTCDate()}`])return [];const base=list(BASE_SCHEDULE[weekday]?.['9c']);return BASE_BELLS.map(([n,a,b],i)=>base[i]?{...base[i],n,start:atTime(d,a),end:atTime(d,b)}:null).filter(Boolean);}
+function daySchedule(d,cls='9c') { const date=ymd(d), weekday=d.getUTCDay(); if(date>TERM_END||BASE_OVERRIDES.some(x=>x.off&&x.from<=date&&date<=x.to)||HOLIDAYS[`${d.getUTCMonth()+1}-${d.getUTCDate()}`])return [];const base=list(BASE_SCHEDULE[weekday]?.['9c']);return BASE_BELLS.map(([n,a,b],i)=>base[i]?{...base[i],n,start:atTime(d,a),end:atTime(d,b)}:null).filter(Boolean);}
 function lessonState(now,cls) {
   const lessons=daySchedule(now,cls), first=lessons[0], last=lessons[lessons.length-1];
   const current=lessons.find(x=>x.start<=now&&now<x.end), next=lessons.find(x=>x.start>now);
