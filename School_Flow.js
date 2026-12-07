@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.10
-// School Flow v16.5.10 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.11
+// School Flow v16.5.11 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -195,7 +195,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 16.5.10","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 16.5.11","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -213,15 +213,22 @@ function ekDiaryRows(days, stats) {
   stats.days++;
   for (const lesson of day.lessons) {
    stats.lessons++;
-   if (!lesson || (lesson.homeTasks != null && !Array.isArray(lesson.homeTasks))) throw Error("FORMAT");
+   if (!lesson || typeof lesson !== "object" || Array.isArray(lesson) || (lesson.homeTasks != null && !Array.isArray(lesson.homeTasks))) throw Error("FORMAT");
    for (const entry of list(lesson.homeTasks)) {
     stats.items++;
     const task = typeof entry?.task?.text === "string" ? entry.task.text.trim() : "";
     const attachments = [...new Set([...list(entry?.task?.attachments), ...list(entry?.attachments)]
      .map(file => typeof file === "string" ? file : file?.name || file?.fileName || file?.title)
      .filter(name => typeof name === "string" && name.trim()).map(name => name.trim()))];
-    const date = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(entry?.lessonDate || lesson.lessonDate || day.date)?.[1];
+    const date = [entry?.lessonDate,lesson.lessonDate,day.date].map(value => {
+     const iso = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value)?.[1];
+     const time = iso && Date.parse(iso+"T00:00:00Z");
+     return Number.isFinite(time) && ymd(new Date(time))===iso ? iso : "";
+    }).find(Boolean);
     const subj = clean(lesson.classJournalName);
+    if (!date) stats.noDate++;
+    if (!subj) stats.noSubject++;
+    if (!task && !attachments.length) stats.noContent++;
     if (!date || !subj || (!task && !attachments.length)) { stats.rejected++; continue; }
     const id = JSON.stringify([date, subj, task, attachments]);
     rows.push({id, date, subject:subj, task, attachments});
@@ -266,42 +273,59 @@ async function refreshHomework(force=false){
  HW=obj(readLocal(EK_FILE));let session=ekSession();if(!session.access)return;
  if(Number(HW.retryAt)>Date.now())return;
  if(!force&&Date.now()-Number(HW.lastAttempt||0)<EK_TTL)return;
- HW.lastAttempt=Date.now();let stage="diary",firstError="";
- try{
-  // Always test the API first after explicit refresh, even if the cached expiry estimate is old.
-  if(!force&&session.expires>0&&session.expires<=Date.now()&&session.refresh){stage="refresh";session=await ekRefresh(session);stage="diary";}
-  const parseStats={days:0,lessons:0,items:0,rejected:0,accepted:0}, unique=new Map();
-  HW.parseStats=parseStats;
-  for (const {from,to} of ekDiaryWeeks(getNow())) {
-   const url="https://family.e-klase.lv/api/diary?from="+from+"&to="+to;
-   stage="diary"; let raw;
-   try { raw=await ekRequest(url,null,session.access); }
-   catch(e) {
-    firstError=ekSafeError(e);
-    if(firstError!=="HTTP_401"||!session.refresh)throw e;
+ const weeks=ekDiaryWeeks(getNow()), previous=obj(HW.diaryWeeks), buckets={}, reports=[];
+ const cached=list(HW.homework);
+ HW.lastAttempt=Date.now(); HW.retryAt=0; HW.firstError=""; HW.challenge="none";
+ let stopped=false, successes=0;
+ for(const {from,to} of weeks){
+  buckets[from]=list(previous[from] ?? cached.filter(row=>row.date>=from && row.date<=to));
+  const stats={from,to,result:"SKIPPED",days:0,lessons:0,items:0,accepted:0,rejected:0,noDate:0,noSubject:0,noContent:0};
+  reports.push(stats);
+  if(stopped)continue;
+  const url="https://family.e-klase.lv/api/diary?from="+from+"&to="+to;
+  let stage="diary";
+  try{
+   let raw;
+   try{raw=await ekRequest(url,null,session.access);}
+   catch(e){
+    HW.firstError=ekSafeError(e);
+    if(HW.firstError!=="HTTP_401"||!session.refresh)throw e;
     stage="refresh";session=await ekRefresh(session);stage="diary retry";
     raw=await ekRequest(url,null,session.access);
    }
    stage="normalize";
-   for(const row of ekDiaryRows(raw,parseStats))unique.set(row.id,row);
+   const rows=ekDiaryRows(raw,stats);
+   if(!rows.length && stats.rejected)throw Error("FORMAT");
+   buckets[from]=[...new Map(rows.map(row=>[row.id,row])).values()];
+   stats.accepted=buckets[from].length;stats.result="HTTP_200";successes++;
+  }catch(e){
+   if(["invalid_token","insufficient_scope","invalid_request","bearer","other"].includes(e.challenge))HW.challenge=e.challenge;
+   const code=ekSafeError(e);stats.result=code;HW.detail=code;HW.stage=stage;
+   HW.status=["AUTH","HTTP_401"].includes(code)?"AUTH":code==="HTTP_429"?"LIMIT":code==="HTTP_403"?"PERMISSION":code==="FORMAT"?"FORMAT":"NETWORK";
+   stopped=["AUTH","LIMIT","PERMISSION"].includes(HW.status);
+   if(HW.status==="LIMIT")HW.retryAt=Date.now()+60*MIN;
   }
-  const parsed=[...unique.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject));
-  parseStats.accepted=parsed.length;
-  if(!parsed.length && (parseStats.rejected || list(HW.homework).length))throw Error("FORMAT");
-  HW={homework:parsed,parseStats,updatedAt:Date.now(),lastAttempt:Date.now(),status:"OK",retryAt:0,stage:"diary",detail:"HTTP_200",firstError};
- }catch(e){
-  const detail=ekSafeError(e);
-  HW.stage=stage;HW.detail=detail;HW.firstError=firstError;HW.challenge=["invalid_token","insufficient_scope","invalid_request","bearer","other","none"].includes(e.challenge)?e.challenge:"none";
-  HW.status=["AUTH","HTTP_401"].includes(detail)?"AUTH":detail==="HTTP_429"?"LIMIT":detail==="HTTP_403"?"PERMISSION":detail==="FORMAT"?"FORMAT":"NETWORK";
-  if(HW.status==="LIMIT")HW.retryAt=Date.now()+60*MIN;
+ }
+ HW.diaryWeeks=buckets;HW.weekReports=reports;
+ if(successes){
+  const unique=new Map(Object.values(buckets).flat().map(row=>[row.id,row]));
+  HW.homework=[...unique.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.subject.localeCompare(b.subject));
+  HW.updatedAt=Date.now();
+  if(successes===weeks.length){HW.status="OK";HW.detail="HTTP_200";HW.stage="diary";}
+  else HW.status="PARTIAL";
  }
  saveLocal(EK_FILE,HW);
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 16.5.10","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 16.5.11","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
- if(HW.parseStats?.days!=null){const p=HW.parseStats;lines.push("Дней: "+p.days+"; уроков: "+p.lessons,"Заданий: "+p.items+"; уникальных: "+p.accepted+"; пропущено: "+p.rejected);}
+ for(const p of list(HW.weekReports)){
+  lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
+   "Пропущено: "+p.rejected+" (без даты: "+p.noDate+", предмета: "+p.noSubject+", содержимого: "+p.noContent+")");
+ }
+ const selected=hwDay(getNow()), rows=hwRows(selected), keys=new Set(daySchedule(selected,"9c").map(l=>hwKey(l.subj)));
+ lines.push(ymd(selected)+": заданий "+rows.length+", совпало с расписанием "+rows.filter(row=>keys.has(hwKey(row.subject))).length);
  lines.push("Сохранено заданий: "+list(HW.homework).length+"; предстоящих: "+ekUpcoming().length);
  lines.push("WWW-Authenticate: "+(["invalid_token","insufficient_scope","invalid_request","bearer","other","none"].includes(HW.challenge)?HW.challenge:"не проверен"));
  if(session.access){try{await ekRequest("https://family.e-klase.lv/api/user",null,session.access);lines.push("API /user: HTTP_200");}catch(e){lines.push("API /user: "+ekSafeError(e));}}
@@ -309,6 +333,8 @@ async function ekSessionReport(){
 }
 function ekStatus(){
  if(!ekSession().access)return "Не подключено";
+ if(HW.status==="PARTIAL")return "Обновлена одна неделя из двух";
+ if(HW.status==="OK"&&!list(HW.homework).length)return "Заданий нет";
  if(HW.status==="AUTH")return "API не принял сессию"+(HW.detail?" ("+ekSafeError({message:HW.detail})+")":"");if(HW.status==="PERMISSION")return "E-klase не разрешил доступ";if(HW.status==="LIMIT")return "Лимит запросов; повтор позже";if(HW.status==="FORMAT")return "Неизвестный формат E-klase";if(HW.status==="NETWORK")return "Нет связи; сохранённые данные";
  return HW.updatedAt?"Обновлено: "+new Date(HW.updatedAt).toLocaleString("ru-RU",{timeZone:TZ}):"Ещё не синхронизировано";
 }
@@ -528,7 +554,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.10</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.11</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}

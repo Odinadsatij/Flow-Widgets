@@ -5,7 +5,7 @@ const source = fs.readFileSync(process.argv[2] || 'School_Flow.js', 'utf8');
 const parts = (from,to) => source.slice(source.indexOf(from),source.indexOf(to));
 const fixture = [{date:'2027-01-01',lessons:[{classJournalName:'Sports un veselība',homeTasks:[
  {lessonDate:'2027-01-04T00:00:00',task:{text:' Run ',attachments:[{fileName:'plan.pdf'}]}},
- {task:{text:''},attachments:['map.png']}
+ {lessonDate:'2027-02-31',task:{text:''},attachments:['map.png']}
 ]}]}];
 let cache={}, fail=false, empty=false, calls=[], refreshed=0;
 const ctx=vm.createContext({Date, readLocal:()=>structuredClone(cache),saveLocal:(_,v)=>cache=structuredClone(v),
@@ -14,7 +14,7 @@ const ctx=vm.createContext({Date, readLocal:()=>structuredClone(cache),saveLocal
  calls.push(url);assert.equal(form,null);
  if(access==='synthetic')throw Error('HTTP_401');
  if(fail&&url.includes('from=2027-01-04'))throw Error('HTTP_503');
- return empty?[]:fixture;
+ return empty===2?[{date:'2027-01-01',lessons:[{homeTasks:[{}]}]}]:empty?[{date:'2027-01-01',lessons:[]}]:fixture;
 }});
 vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000;'+
  parts('const pad =','function getNow')+source.match(/function subject\(s\) [^\n]+/)[0]+
@@ -34,8 +34,10 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  const before=calls.length;
  await vm.runInContext('refreshHomework(false)',ctx);
  assert.ok(calls.length>before);assert.equal(cache.status,'OK');
- assert.deepEqual(cache.homework,saved);assert.equal(cache.parseStats.rejected,2);
- fail=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'NETWORK');assert.deepEqual(cache.homework,saved);
- fail=false;empty=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'FORMAT');assert.deepEqual(cache.homework,saved);
+ assert.deepEqual(cache.homework,saved);assert.equal(cache.weekReports[0].noContent,1);
+ const nextWeek=cache.diaryWeeks['2027-01-04']; fixture[0].lessons[0].homeTasks.push({task:{text:'New'}});
+ fail=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'PARTIAL');assert.ok(cache.homework.some(r=>r.task==='New'));assert.deepEqual(cache.diaryWeeks['2027-01-04'],nextWeek);
+ fail=false;empty=2;const partial=cache.homework;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'FORMAT');assert.deepEqual(cache.homework,partial);
+ empty=true;await vm.runInContext('refreshHomework(true)',ctx);assert.equal(cache.status,'OK');assert.equal(cache.homework.length,0);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
