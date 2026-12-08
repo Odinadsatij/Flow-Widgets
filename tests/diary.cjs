@@ -78,5 +78,13 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  vm.runInContext(parts('async function examResults','async function homeworkDetails'),ctx);
  ctx.Request=class{constructor(url){assert.ok(url.includes('Da%C4%BCas'));this.response={statusCode:200};}loadString(){return '<rss><item><title>A &amp; B</title><link>https://example.org/a</link></item></rss>';}};
  const hits=await vm.runInContext('examResults(exam)',ctx);assert.equal(hits[0].title,'A & B');assert.equal(hits[0].url,'https://example.org/a');
+ const today='2027-01-01', at=new Date(today+'T12:00Z');
+ ctx.at=at;ctx.daySchedule=()=>[{n:2,subj:'Math',end:at},{n:4,subj:'Math',end:new Date(+at+3600000)}];
+ ctx.filterRows=[{kind:'exam',date:today,subject:'Math',lessonNumber:2},{kind:'exam',date:today,subject:'Math',lessonNumber:4},{date:today,subject:'Math'},{kind:'exam',date:'2026-12-31',subject:'Math'},{kind:'exam',date:'2027-01-02',subject:'Math'}];
+ vm.runInContext('HW.homework=filterRows',ctx);
+ assert.equal(vm.runInContext('ekUpcoming(at).length',ctx),3);
+ assert.equal(vm.runInContext('hwRows(at).length',ctx),2);
+ assert.equal(vm.runInContext('examVisible({kind:"exam",date:"2027-01-01",subject:"Math"},new Date(+at+3600000))',ctx),false);
+ assert.equal(vm.runInContext('examVisible({kind:"exam",date:"2027-01-01",subject:"Other"},at)',ctx),true);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
