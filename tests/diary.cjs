@@ -70,5 +70,13 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  assert.ok(markup.includes('schoolflow-file:'+encodeURIComponent('https://family.e-klase.lv/files/a?x=1&y=2')));
  assert.ok(markup.includes('schoolflow-file:'+encodeURIComponent('https://family.e-klase.lv/files/n')));assert.ok(markup.includes('old.pdf'));
  assert.equal(vm.runInContext("hwFileUrl('javascript:alert(1)')",ctx),'');
+ ctx.examFixture=[{date:'2027-01-02',lessons:[{classJournalName:'Matemātika',scheduledTests:[{title:'Daļas'}],lessonSubjects:[{isTest:true,value:{text:'Daļas'}},{isTest:false,value:{text:'Ignore'}}]}]}];
+ const exams=vm.runInContext('ekDiaryRows(examFixture,{days:0,lessons:0})',ctx);
+ assert.equal(new Set(exams.map(row=>row.id)).size,1);assert.equal(exams[0].kind,'exam');
+ ctx.exam=exams[0];assert.ok(vm.runInContext('examMarkup(exam)',ctx).includes('Контрольная работа'));
+ assert.match(decodeURIComponent(vm.runInContext('examSearchUrl(exam)',ctx)),/Daļas/);
+ vm.runInContext(parts('async function examResults','async function homeworkDetails'),ctx);
+ ctx.Request=class{constructor(url){assert.ok(url.includes('Da%C4%BCas'));this.response={statusCode:200};}loadString(){return '<rss><item><title>A &amp; B</title><link>https://example.org/a</link></item></rss>';}};
+ const hits=await vm.runInContext('examResults(exam)',ctx);assert.equal(hits[0].title,'A & B');assert.equal(hits[0].url,'https://example.org/a');
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});

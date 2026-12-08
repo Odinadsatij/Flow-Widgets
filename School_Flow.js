@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 16.5.14
-// School Flow v16.5.14 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 16.5.15
+// School Flow v16.5.15 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 16.5.14","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 16.5.15","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -249,6 +249,22 @@ function hwFileMarkup(row){
   ? '<div class="muted">📎 '+esc(file)+'</div>'
   : '<div><a style="color:#9ed7ff" href="schoolflow-file:'+esc(encodeURIComponent(file.url))+'">📎 '+esc(file.name)+'</a></div>').join("");
 }
+function ekExamRows(lesson, day){
+ const subject=clean(lesson.classJournalName);
+ if(!subject)return [];
+ const marked=list(lesson.lessonSubjects).filter(item=>item?.isTest===true && !item.isDraft);
+ const scheduled=list(lesson.scheduledTests).filter(item=>item && !item.isDraft);
+ const rows=[];
+ for(const item of [...scheduled,...marked]){
+  const topic=[item.question,item.topic,item.title,item.description,item.value?.text,item.text,item.value,item.name]
+   .find(value=>typeof value==="string" && value.trim());
+  const task=hwPlain(topic||"");
+  const date=String(item.lessonDate||day.date||"").slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+  rows.push({id:JSON.stringify(["exam",date,subject,task]),kind:"exam",date,subject,task,attachments:[]});
+ }
+ return rows.filter(row=>row.task || !rows.some(other=>other.date===row.date && other.task));
+}
 function ekDiaryRows(days, stats) {
  if (!Array.isArray(days)) throw Error("FORMAT");
  const rows = [];
@@ -259,6 +275,7 @@ function ekDiaryRows(days, stats) {
   for (const lesson of day.lessons) {
    stats.lessons++;
    if (!lesson || typeof lesson !== "object" || Array.isArray(lesson) || (lesson.homeTasks != null && !Array.isArray(lesson.homeTasks))) throw Error("FORMAT");
+   rows.push(...ekExamRows(lesson,day));
    for (const entry of list(lesson.homeTasks)) {
     stats.items++;
     const task = typeof entry?.task?.text === "string" ? entry.task.text.trim() : "";
@@ -300,12 +317,20 @@ function ekUpcoming(now=getNow()){return list(HW.homework).filter(x=>x.date>=ymd
  }
  function hwRows(d){return list(HW.homework).filter(x=>x.date===ymd(d));}
  function hwFor(d,subj){const key=hwKey(subj);return key?hwRows(d).filter(x=>hwKey(x.subject)===key):[];}
- function hwMarkup(tasks){return tasks.map(x=>'<div class="hw"><div class="hwtitle">📚 Домашнее задание</div><div class="hwtext">'+esc(hwPlain(x.task))+'</div>'+hwFileMarkup(x)+'</div>').join("");}
+ function examSearchUrl(exam){
+  const query=[exam.subject,exam.task,"uzdevumi ar risinājumiem atbildes"].filter(Boolean).join(" ");
+  return "https://www.google.com/search?q="+encodeURIComponent(query);
+ }
+ function examMarkup(exam){
+  const link="schoolflow-file:"+encodeURIComponent(examSearchUrl(exam));
+  return '<div class="hw"><div class="hwtitle">Контрольная работа</div><div class="hwtext">'+esc(exam.task||"Тема не указана")+'</div><a style="color:#9ed7ff" href="'+esc(link)+'">Найти ответы и разборы ›</a></div>';
+ }
+ function hwMarkup(tasks){return tasks.map(x=>x.kind==='exam'?examMarkup(x):'<div class="hw"><div class="hwtitle">📚 Домашнее задание</div><div class="hwtext">'+esc(hwPlain(x.task))+'</div>'+hwFileMarkup(x)+'</div>').join("");}
  function hwWidgetPreview(now){
-   const d=hwDay(now),rows=hwRows(d),lessons=daySchedule(d,"9c"),me=lessonState(now,"9c"),preferred=me.current||me.next;
-   const l=(preferred&&ymd(preferred.start)===ymd(d)&&hwFor(d,preferred.subj).length?preferred:null)||lessons.find(x=>hwFor(d,x.subj).length);
-   const upcoming=ekUpcoming(now);
-   const tasks=l?hwFor(d,l.subj):rows.length?rows:upcoming;
+   const d=hwDay(now),rows=hwRows(d).filter(x=>x.kind!=="exam"),lessons=daySchedule(d,"9c"),me=lessonState(now,"9c"),preferred=me.current||me.next;
+   const l=(preferred&&ymd(preferred.start)===ymd(d)&&hwFor(d,preferred.subj).some(x=>x.kind!=="exam")?preferred:null)||lessons.find(x=>hwFor(d,x.subj).some(task=>task.kind!=="exam"));
+   const upcoming=ekUpcoming(now).filter(x=>x.kind!=="exam");
+   const tasks=l?hwFor(d,l.subj).filter(x=>x.kind!=="exam"):rows.length?rows:upcoming;
    if(!tasks.length)return null;
    const first=tasks[0],value=hwPlain(first.task).replace(/\s+/g," ")||list(first.attachments).map(f=>typeof f==="string"?f:f.name).join(", ");
    const date=new Date(first.date+"T00:00:00Z");
@@ -374,7 +399,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 16.5.14","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 16.5.15","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -397,6 +422,19 @@ function ekStatus(){
 }
 function ekSummary(now){return !ekSession().access?"E-klase · подключить ›":HW.status==="AUTH"?"E-klase · войти снова ›":!HW.updatedAt?"E-klase · домашние задания ›":"Домашка: "+ekUpcoming(now).length+(HW.status==="OK"?"":"*")+" ›";}
 function ekLink(){return '<section><a style="color:#9ed7ff;font-weight:700" href="'+esc(actionURL({view:"homework"}))+'">E-klase · домашние задания →</a><div class="sub">'+esc(ekStatus())+'</div><div class="muted">После нажатия закрой окно кнопкой Done.</div></section>';}
+async function examResults(exam){
+ const link=examSearchUrl(exam),query=link.slice(link.indexOf("?q=")+3);
+ try{
+  const req=new Request("https://www.bing.com/search?format=rss&q="+query);
+  req.timeoutInterval=4;
+  const xml=await req.loadString();
+  if(req.response?.statusCode!==200)return [];
+  return (xml.match(/<item>[\s\S]*?<\/item>/gi)||[]).slice(0,3).map(item=>{
+   const field=name=>hwEntities((item.match(new RegExp("<"+name+">([\\s\\S]*?)</"+name+">","i"))?.[1]||"").replace(/^<!\[CDATA\[|\]\]>$/g,""));
+   return {title:field("title"),url:hwFileUrl(field("link"))};
+  }).filter(hit=>hit.title && hit.url);
+ }catch(_){return [];}
+}
 async function homeworkDetails(){
  await refreshHomework(false);const a=new Alert();a.title="E-klase · Mājasdarbi";a.message=ekStatus();a.addAction("Посмотреть задания");a.addAction(ekSession().access?"Войти заново":"Подключить E-klase");a.addAction("Обновить");a.addAction("Диагностика сессии");a.addDestructiveAction("Отключить и очистить домашку");a.addCancelAction("Закрыть");
  const choice=await a.presentSheet();if(choice===-1)return;
@@ -406,8 +444,14 @@ async function homeworkDetails(){
  if(choice===2)await refreshHomework(true);
  if(HW.status==="AUTH"&&HW.detail)await ekSessionReport();
  const selected=hwDay(getNow());
- const rows=ekUpcoming().filter(x=>x.date!==ymd(selected)).map(x=>'<div class="item"><div class="num">'+esc(x.date.slice(8,10)+"."+x.date.slice(5,7))+'</div><div class="name">'+esc(x.subject)+'<div class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(hwPlain(x.task))+'</div>'+hwFileMarkup(x)+'</div></div>').join("");
- await presentDetails("Mājasdarbi",ekStatus(),'<section><div class="sub">'+esc(FULL_DAYS[selected.getUTCDay()]+" · "+dateText(selected))+'</div>'+classDayBody("9c",selected,getNow())+'</section><section><h2>Другие предстоящие задания</h2>'+(rows||'<div class="sub">'+(HW.updatedAt?"Нет других заданий в сохранённом списке":"Нет полученных данных")+'</div>')+'</section><div class="foot">Список доступных заданий E-klase. Вложения показаны по названию.</div>');
+ const nearest=ekUpcoming().find(row=>row.kind==="exam" && row.task);
+ let results="";
+ if(nearest){
+  const hits=await examResults(nearest);
+  results='<section><h2>Поиск по контрольной</h2><div>'+esc(nearest.subject+" · "+nearest.task)+'</div>'+hits.map(hit=>'<div class="item"><a style="color:#9ed7ff" href="schoolflow-file:'+encodeURIComponent(hit.url)+'">'+esc(hit.title)+'</a></div>').join("")+(hits.length?"":'<div class="sub">Нет результатов. Поиск можно открыть в карточке контрольной.</div>')+'</section>';
+ }
+ const rows=ekUpcoming().filter(x=>x.date!==ymd(selected)).map(x=>x.kind==="exam"?`<div class="item"><div class="name">${esc(x.date)} · ${esc(x.subject)}${examMarkup(x)}</div></div>`:'<div class="item"><div class="num">'+esc(x.date.slice(8,10)+"."+x.date.slice(5,7))+'</div><div class="name">'+esc(x.subject)+'<div class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(hwPlain(x.task))+'</div>'+hwFileMarkup(x)+'</div></div>').join("");
+ await presentDetails("Mājasdarbi",ekStatus(),results+'<section><div class="sub">'+esc(FULL_DAYS[selected.getUTCDay()]+" · "+dateText(selected))+'</div>'+classDayBody("9c",selected,getNow())+'</section><section><h2>Другие предстоящие задания</h2>'+(rows||'<div class="sub">'+(HW.updatedAt?"Нет других заданий в сохранённом списке":"Нет полученных данных")+'</div>')+'</section><div class="foot">Список доступных заданий E-klase. Вложения показаны по названию.</div>');
 }
 
 // Read only schedule-related settings. The old files are not changed or deleted.
@@ -601,6 +645,8 @@ function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=famil
 function applyWidgetBackground(w,now,wx,family){const theme=weatherTheme(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
 function drawHomework(w,now){
  const preview=hwWidgetPreview(now), block=col(w);
+ const exam=ekUpcoming(now).find(x=>x.kind==="exam");
+ if(exam)text(block,"КР · "+exam.date.slice(8)+"."+exam.date.slice(5,7)+" · "+exam.subject+(exam.task?" · "+exam.task:""),11,C.yellow,"bold");
  block.url=actionURL({view:"homework"});
  if(!preview){
   const status=HW.status==="OK" && ekSession().access?"Нет предстоящих заданий":ekStatus();
@@ -622,7 +668,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.14</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 16.5.15</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false;view.shouldAllowRequest=r=>{if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
