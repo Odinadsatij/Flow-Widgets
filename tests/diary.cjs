@@ -100,5 +100,15 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  vm.runInContext("const DONE_FILE='mock';"+parts('function writeDone','async function tomorrowDetails'),ctx);
  vm.runInContext('writeDone(planRows[0],true)',ctx);assert.ok(disk.a);
  vm.runInContext('writeDone(planRows[0],false)',ctx);assert.equal(disk.a,undefined);
+ const lock=vm.createContext({Date,MIN:60000,C:{white:'white'},DONE_FILE:'mock',obj:v=>v,readLocal:()=>({}),HW:{status:'OK'},
+  actionURL:p=>p.view,lessonState:()=>({}),currentLabel:()=>'Урок',ekStatus:()=>'Нет данных',
+  nextDayPlan:()=>({rows:[{}],pending:[{subject:'Math'}],exams:[],title:'На завтра'}),
+  ListWidget:class{constructor(){this.lines=[];}addSpacer(){} setPadding(){}},
+  text:(w,label)=>{w.lines.push(label);return {centerAlignText(){}};}});
+ vm.runInContext(parts('function lockWidget','function makeWidget'),lock);
+ for(const [family,lines] of [['accessoryCircular',['1','ДЗ']],['accessoryInline',['На завтра · 1 ДЗ · 0 КР']],['accessoryRectangular',['9C · Урок','На завтра · 1 ДЗ · 0 КР','Math']]]){
+  lock.family=family;const widget=vm.runInContext('lockWidget(new Date(),family)',lock);
+  assert.deepEqual(widget.lines,lines);assert.equal(widget.url,'tomorrow');
+ }
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
