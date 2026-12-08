@@ -23,7 +23,7 @@ const ctx=vm.createContext({Date, readLocal:()=>structuredClone(cache),saveLocal
 }});
 vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000;'+
  parts('const pad =','function getNow')+source.match(/function subject\(s\) [^\n]+/)[0]+
- parts('function ekDiaryRows','function ekUpcoming')+parts('function hwKey','function hwDay')+
+ parts('function hwEntities','function ekUpcoming')+parts('function hwKey','function hwDay')+
  parts('function ekSafeError','async function ekSessionReport'),ctx);
 (async()=>{
  await vm.runInContext('refreshHomework(true)',ctx);
@@ -63,5 +63,12 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  }});
  vm.runInContext(parts('async function ekRequest','function ekTrustedEndpoint'),wire);
  await vm.runInContext("ekRequest('https://family.e-klase.lv/api/diary',null,'synthetic',{profileId:'42',classId:'73'})",wire);
+ ctx.esc=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+ assert.equal(vm.runInContext("hwPlain('<p>First &amp; second</p><p>Third<br>Fourth</p>')",ctx),'First & second\nThird\nFourth');
+ ctx.fileRow={task:'<p>Open <a href="/files/a?x=1&amp;y=2">Sheet</a></p>',attachments:[{fileName:'Notes',downloadUrl:'/files/n'},'old.pdf']};
+ const markup=vm.runInContext('hwFileMarkup(fileRow)',ctx);
+ assert.ok(markup.includes('schoolflow-file:'+encodeURIComponent('https://family.e-klase.lv/files/a?x=1&y=2')));
+ assert.ok(markup.includes('schoolflow-file:'+encodeURIComponent('https://family.e-klase.lv/files/n')));assert.ok(markup.includes('old.pdf'));
+ assert.equal(vm.runInContext("hwFileUrl('javascript:alert(1)')",ctx),'');
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
