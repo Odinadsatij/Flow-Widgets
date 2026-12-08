@@ -7,11 +7,16 @@ const fixture = [{date:'2027-01-01',lessons:[{classJournalName:'Sports un vesel�
  {lessonDate:'2027-01-04T00:00:00',task:{text:' Run ',attachments:[{fileName:'plan.pdf'}]}},
  {lessonDate:'2027-02-31',task:{text:''},attachments:['map.png']}
 ]}]}];
-let cache={}, fail=false, empty=false, calls=[], refreshed=0;
+let cache={}, fail=false, empty=false, calls=[], refreshed=0, invalidProfile=false;
 const ctx=vm.createContext({Date, readLocal:()=>structuredClone(cache),saveLocal:(_,v)=>cache=structuredClone(v),
  ekSession:()=>({access:'synthetic',refresh:true}),ekRefresh:()=>{refreshed++;return {access:'renewed'}},
- getNow:()=>new Date('2027-01-01T12:00Z'), ekRequest:(url,form,access)=>{
+ getNow:()=>new Date('2027-01-01T12:00Z'), ekRequest:(url,form,access,profile)=>{
  calls.push(url);assert.equal(form,null);
+ if(url.endsWith('/api/user/profiles/by-year')){
+  assert.equal(profile,undefined);
+  return {defaultProfile:invalidProfile?{}:{profileId:"42",classId:73}};
+ }
+ assert.equal(profile.profileId,"42");assert.equal(profile.classId,"73");
  if(access==='synthetic')throw Error('HTTP_401');
  if(fail&&url.includes('from=2027-01-04'))throw Error('HTTP_503');
  return empty===2?[{date:'2027-01-01',lessons:[{homeTasks:[{}]}]}]:empty?[{date:'2027-01-01',lessons:[]}]:fixture;
@@ -23,11 +28,18 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
 (async()=>{
  await vm.runInContext('refreshHomework(true)',ctx);
  assert.equal(cache.status,'OK');assert.equal(refreshed,1);
- assert.deepEqual(calls.map(s=>s.split('?')[1]),['from=2026-12-28&to=2027-01-03','from=2026-12-28&to=2027-01-03','from=2027-01-04&to=2027-01-10']);
+ assert.equal(calls[0],'https://family.e-klase.lv/api/user/profiles/by-year');
+ assert.deepEqual(calls.slice(1).map(s=>s.split('?')[1]),['from=2026-12-28&to=2027-01-03','from=2026-12-28&to=2027-01-03','from=2027-01-04&to=2027-01-10']);
  assert.equal(vm.runInContext('hwKey("Sports un veselība")===hwKey("Sports")',ctx),true);
  assert.equal(cache.homework.length,2);
  assert.deepEqual(cache.homework.map(r=>[r.date,r.task,r.attachments]),[['2027-01-01','',['map.png']],['2027-01-04','Run',['plan.pdf']]]);
  const saved=cache.homework;
+ invalidProfile=true;
+ const requests=calls.length;
+ await vm.runInContext('refreshHomework(true)',ctx);
+ assert.equal(cache.status,'PROFILE');assert.equal(cache.stage,'profile');assert.deepEqual(cache.homework,saved);
+ assert.equal(calls.length,requests+1);
+ invalidProfile=false;
  fixture.push({date:'2027-01-03',lessons:null});
  fixture[0].lessons[0].homeTasks.push({task:{text:' '}});
  cache.status='AUTH';
@@ -45,5 +57,11 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  const preview=vm.runInContext('hwWidgetPreview(getNow())',ctx);
  assert.equal(preview.title,'Завтра · Math');assert.match(preview.value,/Exercise 2/);assert.equal(preview.count,2);
  vm.runInContext("HW.homework=[]",ctx);assert.equal(vm.runInContext('hwWidgetPreview(getNow())',ctx),null);
+ const wire=vm.createContext({Request:class {
+  constructor(url){this.url=url;this.response={statusCode:200};}
+  loadString(){assert.equal(this.headers['X-Profile-Id'],'42');assert.equal(this.headers['X-Class-Id'],'73');return '{}';}
+ }});
+ vm.runInContext(parts('async function ekRequest','function ekTrustedEndpoint'),wire);
+ await vm.runInContext("ekRequest('https://family.e-klase.lv/api/diary',null,'synthetic',{profileId:'42',classId:'73'})",wire);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
