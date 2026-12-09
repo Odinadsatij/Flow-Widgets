@@ -8,6 +8,13 @@ const env = vm.createContext({Date, Intl, FLOW_PROFILE:{
 }});
 vm.runInContext(source, env);
 const run = code => vm.runInContext(code,env);
+const lesson={kind:'now',current:{start:10,end:20}};
+const pause={kind:'break',next:{start:25}};
+for(const [a,b,expected] of [[lesson,lesson,true],[pause,pause,true],[lesson,pause,false],
+ [lesson,{kind:'now',current:{start:10,end:21}},false],[pause,{kind:'break',next:{start:26}},false]]){
+ Object.assign(env,{a,b});
+ assert.equal(run('sharedBell(a,b)'),expected);
+}
 assert.equal(run('JSON.stringify(sharedBreaks([{end:10},{start:20}],[{end:12},{start:25}]))'),'[[12,20]]');
 assert.equal(run('sharedBreaks([{end:10},{start:20}],[{end:20},{start:25}]).length'),0);
 assert.deepEqual(JSON.parse(run('JSON.stringify(diaryGrades([{date:"2026-12-09",lessons:[{classJournalName:"Math",evaluations:[{value:"8"},{value:"nv"},{value:10}]}]}]))')).map(g=>g.value),[8,10]);
