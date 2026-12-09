@@ -31,3 +31,7 @@
 - Life Flow 5.1.0: Today card and mode with optional local task deadlines, upcoming lessons, and school-bound departure estimates with forecast, cache, or timetable labels. More visible rain and snow on native widget scenes and photo wallpaper. Diagnostics record the last widget render, weather data and fallback reasons. Validated with mocked Scriptable; physical iPhone test pending.
 
 - Life Flow 5.2.0: Bloom visual release. Saturated mode palettes, Blossom and Prism themes, layered aurora and heart scenes, color-accented glass cards, larger relationship counter, local photo and caption, named partner class card, optional home relationship ribbon. Default dashboard prioritizes Love Flow; existing card order and personal settings retained. Weather rendering and all 17 modes preserved. Mock regression tests only; physical iPhone test required.
+
+## School Flow 17.0.0
+
+Нажмите School Flow в заголовке виджета или «Обзор дня» в расписании. Обзор объединяет шкалу уроков, общие перемены, задания, оценки и контрольные. Для утреннего расчёта в school_config.json можно задать morning.walkMinutes (по умолчанию 8) и morning.rideAndWalkMinutes (25). При осадках закладываются ещё 5 минут. Оценки и вложения появляются только при наличии соответствующих данных в полученном дневнике.

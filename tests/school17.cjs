@@ -1,0 +1,25 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('School_Flow.js','utf8').replace('await main();','');
+const env = vm.createContext({Date, Intl, FLOW_PROFILE:{
+ bells:[[1,'09:00','09:40']], overrides:[], schedule:{3:{'9c':[{subj:'Math'}]}},
+ places:{krasta:{key:'krasta'}}, trams:{krasta:{wd:'470:7',we:'470:7'}}
+}});
+vm.runInContext(source, env);
+const run = code => vm.runInContext(code,env);
+assert.equal(run('JSON.stringify(sharedBreaks([{end:10},{start:20}],[{end:12},{start:25}]))'),'[[12,20]]');
+assert.equal(run('sharedBreaks([{end:10},{start:20}],[{end:20},{start:25}]).length'),0);
+assert.deepEqual(JSON.parse(run('JSON.stringify(diaryGrades([{date:"2026-12-09",lessons:[{classJournalName:"Math",evaluations:[{value:"8"},{value:"nv"},{value:10}]}]}]))')).map(g=>g.value),[8,10]);
+run('USER={}; HW={gradeWeeks:{week:[{subject:"Math",value:8},{subject:"Math",value:9}]}}');
+assert.match(run('gradesPanel()'),/8.50 · ориентир 9/);
+assert.match(run('morningPlan(new Date(0),{code:61},[{at:30*MIN,route:"7"}],{start:new Date(60*MIN)})'),/00:17/);
+assert.match(run('morningPlan(new Date(0),null,[],{start:new Date(60*MIN)})'),/нет/);
+run('HW={homework:[]}; readLocal=()=>({}); getWeather=async()=>null; getTransit=async()=>({rows:[]}); ekStatus=()=>"offline"; presentDetails=async(t,s,body)=>{globalThis.rendered=body}');
+(async()=>{
+ await run('flowDashboard(new Date("2026-12-09T08:30:00Z"))');
+ const html=env.rendered;
+ for(const label of ['Live Timeline','Smart Morning','Arina Flow','Оценки','Контрольные','data-start'])assert.ok(html.includes(label),label);
+ for(const [,script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script);
+ console.log('School Flow 17 checks passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});
