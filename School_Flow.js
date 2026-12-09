@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 17.0.0
-// School Flow v17.0.0 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 17.0.1
+// School Flow v17.0.1 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 17.0.0","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 17.0.1","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -427,7 +427,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 17.0.0","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 17.0.1","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -725,24 +725,49 @@ function drawHomework(w,now,compact=false){
 function lockWidget(now,family){
  const w=new ListWidget(),plan=nextDayPlan(now,obj(readLocal(DONE_FILE)));
  const known=HW.status==="OK" || plan.rows.length>0;
- const count=plan.pending.length, exams=plan.exams.length, stale=HW.status==="OK"?"":"*";
+ const pending=plan.pending.length, exams=plan.exams.length;
+ const total=plan.rows.filter(task=>task.kind!=="exam").length;
+ const stale=known && HW.status!=="OK"?"*":"";
+ const counts=[pending+" ДЗ",...(exams?[exams+" КР"]:[])].join(" · ")+stale;
+ const summary=known?(pending||exams?counts:"Всё готово"+stale):"ДЗ · нет данных";
  w.url=actionURL({view:"tomorrow"});
  w.spacing=0;
  w.setPadding(0,0,0,0);
  if(family==="accessoryCircular"){
-  w.addSpacer();
-  text(w,known?String(count)+stale:"—",20,C.white,"bold").centerAlignText();
-  text(w,"ДЗ",10,C.white).centerAlignText();
-  w.addSpacer();
- }else{
-  const summary=known?count+" ДЗ · "+exams+" КР"+stale:"ДЗ · "+ekStatus();
-  if(family==="accessoryInline")text(w,plan.title+" · "+summary,12,C.white);
-  else{
-   text(w,"9C · "+currentLabel(lessonState(now,"9c")),12,C.white,"bold");
-   text(w,plan.title+" · "+summary,12,C.white);
-   const item=plan.exams[0]||plan.pending[0];
-   if(item)text(w,(item.kind==="exam"?"КР · ":"")+item.subject,11,C.white);
+  const size=64,ctx=new DrawContext();
+  ctx.size=new Size(size,size);
+  ctx.respectScreenScale=true;
+  ctx.opaque=false;
+  const ring=new Rect(3,3,58,58);
+  ctx.setLineWidth(3);
+  ctx.setStrokeColor(new Color(C.white,.28));
+  ctx.strokeEllipse(ring);
+  const fraction=total?(total-pending)/total:0;
+  if(fraction>0){
+   const path=new Path(),steps=Math.ceil(fraction*72);
+   for(let i=0;i<=steps;i++){
+    const angle=-Math.PI/2+2*Math.PI*fraction*i/steps;
+    const point=new Point(32+29*Math.cos(angle),32+29*Math.sin(angle));
+    if(i===0)path.move(point);else path.addLine(point);
+   }
+   ctx.setStrokeColor(new Color(C.white));ctx.addPath(path);ctx.strokePath();
   }
+  ctx.setTextAlignedCenter();ctx.setTextColor(new Color(C.white));
+  ctx.setFont(Font.boldSystemFont(24));
+  ctx.drawTextInRect(known?String(pending):"—",new Rect(3,9,58,30));
+  ctx.setFont(Font.boldSystemFont(10));
+  ctx.drawTextInRect("ДЗ"+stale,new Rect(4,38,56,15));
+  const image=w.addImage(ctx.getImage());image.centerAlignImage();
+  image.imageSize=new Size(60,60);
+ }else if(family==="accessoryInline"){
+  text(w,plan.title+" · "+summary,12,C.white);
+ }else{
+  const state=lessonState(now,"9c"),item=plan.exams[0]||plan.pending[0];
+  const heading=text(w,"9C · "+currentLabel(state),10,C.white,"medium");
+  heading.textOpacity=.78;
+  text(w,item?subject(item.subject):summary,16,C.white,"bold");
+  const detail=item?plan.title+" · "+counts:plan.title;
+  text(w,detail,10,C.white,"medium");
  }
  w.refreshAfterDate=new Date(Date.now()+MIN);
  return w;
@@ -758,7 +783,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.0.0</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.0.1</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false,wantsFlow=false;view.shouldAllowRequest=r=>{const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);if(level){const row=planRows[Number(level[1])];if(row){const prefs=obj(readLocal(TASK_PREFS));prefs[row.id]={difficulty:Number(level[2])};saveLocal(TASK_PREFS,prefs);}return false;}const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);if(mark){const index=Number(mark[1]),done=mark[2]==='1',row=planRows[index];if(row && row.kind!=='exam'){try{writeDone(row,done);view.evaluateJavaScript(`{const b=document.getElementById('mark${index}');b.setAttribute('aria-pressed','${done}');b.textContent='${done?'✓ Готово · отменить':'Отметить готовым'}';}`).catch(()=>{});}catch(_){view.evaluateJavaScript("alert('Не удалось сохранить отметку')").catch(()=>{});}}return false;}if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'flow'})){wantsFlow=true;return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();else if(wantsFlow)await flowDashboard(getNow());
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}

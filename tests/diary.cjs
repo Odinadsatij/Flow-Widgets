@@ -106,9 +106,20 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
   ListWidget:class{constructor(){this.lines=[];}addSpacer(){} setPadding(){}},
   text:(w,label)=>{w.lines.push(label);return {centerAlignText(){}};}});
  vm.runInContext(parts('function lockWidget','function makeWidget'),lock);
- for(const [family,lines] of [['accessoryCircular',['1','ДЗ']],['accessoryInline',['На завтра · 1 ДЗ · 0 КР']],['accessoryRectangular',['9C · Урок','На завтра · 1 ДЗ · 0 КР','Math']]]){
+ const drawn=[];
+ Object.assign(lock,{subject:x=>x,Rect:class{},Size:class{},Point:class{},Color:class{},
+  Path:class{move(){}addLine(){}},Font:{boldSystemFont(){}},
+  DrawContext:class{setLineWidth(){}setStrokeColor(){}strokeEllipse(){}addPath(){}strokePath(){drawn.push("arc")}setTextAlignedCenter(){}setTextColor(){}setFont(){}drawTextInRect(value){drawn.push(value)}getImage(){return {}}}});
+ lock.ListWidget.prototype.addImage=()=>({centerAlignImage(){}});
+ for(const [family,lines] of [['accessoryCircular',[]],['accessoryInline',['На завтра · 1 ДЗ']],['accessoryRectangular',['9C · Урок','Math','На завтра · 1 ДЗ']]]){
   lock.family=family;const widget=vm.runInContext('lockWidget(new Date(),family)',lock);
   assert.deepEqual(widget.lines,lines);assert.equal(widget.url,'tomorrow');
  }
+ assert.deepEqual(drawn,['1','ДЗ']);
+ lock.nextDayPlan=()=>({rows:[{}],pending:[],exams:[],title:'На завтра'});
+ drawn.length=0;vm.runInContext('lockWidget(new Date(),"accessoryCircular")',lock);
+ assert.deepEqual(drawn,['arc','0','ДЗ']);
+ lock.HW.status='AUTH';lock.nextDayPlan=()=>({rows:[],pending:[],exams:[],title:'На завтра'});
+ assert.deepEqual(vm.runInContext('lockWidget(new Date(),"accessoryInline")',lock).lines,['На завтра · ДЗ · нет данных']);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
