@@ -111,7 +111,7 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
   Path:class{move(){}addLine(){}},Font:{boldSystemFont(){}},
   DrawContext:class{setLineWidth(){}setStrokeColor(){}strokeEllipse(){}addPath(){}strokePath(){drawn.push("arc")}setTextAlignedCenter(){}setTextColor(){}setFont(){}drawTextInRect(value){drawn.push(value)}getImage(){return {}}}});
  lock.ListWidget.prototype.addImage=()=>({centerAlignImage(){}});
- for(const [family,lines] of [['accessoryCircular',[]],['accessoryInline',['9C нет уроков · 9B нет уроков']],['accessoryRectangular',['9C · Урок','Math','На завтра · 1 ДЗ']]]){
+ for(const [family,lines] of [['accessoryCircular',[]],['accessoryInline',['9C — / 9B —']],['accessoryRectangular',['9C · Урок','Math','На завтра · 1 ДЗ']]]){
   lock.family=family;const widget=vm.runInContext('lockWidget(new Date(),family)',lock);
   assert.deepEqual(widget.lines,lines);assert.equal(widget.url,'tomorrow');
  }
@@ -122,6 +122,8 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
  lock.HW.status='AUTH';lock.nextDayPlan=()=>({rows:[],pending:[],exams:[],title:'На завтра'});
  lock.minutes=(now,end)=>Math.ceil((end-now)/60000);
  lock.lessonState=(now,cls)=>cls==='9c'?{current:{subj:'Math',end:+now+61000}}:{kind:'break',next:{subj:'Sports'}};
- assert.deepEqual(vm.runInContext('lockWidget(new Date(),"accessoryInline")',lock).lines,['9C Math 2′ · 9B → Sports']);
+ assert.deepEqual(vm.runInContext('lockWidget(new Date(),"accessoryInline")',lock).lines,['9C Mat2′ / 9B →Spo']);
+ lock.lessonState=(now,cls)=>({current:{subj:cls==='9c'?'Angļu valoda':'Matemātika',end:+now+29*60000}});
+ assert.deepEqual(vm.runInContext('lockWidget(new Date(),"accessoryInline")',lock).lines,['9C Ang / 9B Mat 29′']);
  console.log('Synthetic diary checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
