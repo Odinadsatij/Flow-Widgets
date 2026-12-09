@@ -12,6 +12,9 @@ assert.equal(run('JSON.stringify(sharedBreaks([{end:10},{start:20}],[{end:12},{s
 assert.equal(run('sharedBreaks([{end:10},{start:20}],[{end:20},{start:25}]).length'),0);
 assert.deepEqual(JSON.parse(run('JSON.stringify(diaryGrades([{date:"2026-12-09",lessons:[{classJournalName:"Math",evaluations:[{value:"8"},{value:"nv"},{value:10}]}]}]))')).map(g=>g.value),[8,10]);
 run('USER={}; HW={gradeWeeks:{week:[{subject:"Math",value:8},{subject:"Math",value:9}]}}');
+for(const [time,count] of [['08:59',1],['09:20',1],['09:40',0]]){
+ assert.equal(run(`lessonState(new Date("2026-12-09T${time}:00Z"),"9c").remaining`),count);
+}
 assert.match(run('gradesPanel()'),/8.50 · ориентир 9/);
 assert.match(run('morningPlan(new Date(0),{code:61},[{at:30*MIN,route:"7"}],{start:new Date(60*MIN)})'),/00:17/);
 assert.match(run('morningPlan(new Date(0),null,[],{start:new Date(60*MIN)})'),/нет/);
