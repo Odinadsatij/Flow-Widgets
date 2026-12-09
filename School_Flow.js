@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 17.2.2
-// School Flow v17.2.2 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 17.2.3
+// School Flow v17.2.3 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 17.2.2","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 17.2.3","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -427,7 +427,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 17.2.2","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 17.2.3","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -530,36 +530,38 @@ function distanceToStop(lat,lon,place){
   const a=Math.sin((place.lat-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(place.lat*r)*Math.sin((place.lon-lon)*r/2)**2;
   return 12742000*Math.asin(Math.sqrt(Math.max(0,Math.min(1,a))));
 }
-function nearestStop(location){
+function homeStop(p){return !!p&&(p.key===PLACES.malnavas.key||String(p.direction)===String(PLACES.malnavas.direction)&&String(p.toward)===String(PLACES.malnavas.toward));}
+function nearestStop(location,homeward=false){
   const lat=location?.latitude,lon=location?.longitude;
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
   const accuracy=location.horizontalAccuracy;
   if(Number.isFinite(accuracy)&&(accuracy<0||accuracy>1000))return null;
-  const ranked=Object.values(PLACES).map(p=>({key:p.key,dist:distanceToStop(lat,lon,p)})).sort((a,b)=>a.dist-b.dist);
-  return {key:ranked[0].key,approx:Number.isFinite(accuracy)&&ranked[1].dist-ranked[0].dist<2*accuracy};
+  const ranked=Object.values(PLACES).filter(p=>!homeward||homeStop(p)).map(p=>({key:p.key,dist:distanceToStop(lat,lon,p)})).sort((a,b)=>a.dist-b.dist);
+  if(!ranked.length)return null;
+  return {key:ranked[0].key,approx:ranked.length>1&&Number.isFinite(accuracy)&&ranked[1].dist-ranked[0].dist<2*accuracy};
 }
 // Only the selected public stop, timestamp and uncertainty are saved locally, never GPS coordinates.
 const GPS_CACHE='school_lite_gps_stop_v1.json';
-function cachedGPS(maxAge){const c=readLocal(GPS_CACHE),age=Date.now()-c?.ts;return c&&has(PLACES,c.key)&&Number.isFinite(age)&&age>=0&&age<maxAge?c:null;}
-async function locateStop(force=false){
-  const recent=cachedGPS(60*1000);
+function cachedGPS(maxAge,homeward=false){const c=readLocal(homeward?'school_homeward_gps_v1.json':GPS_CACHE),age=Date.now()-c?.ts;return c&&has(PLACES,c.key)&&Number.isFinite(age)&&age>=0&&age<maxAge?c:null;}
+async function locateStop(force=false,homeward=false){
+  const recent=cachedGPS(60*1000,homeward);
   if(!force&&recent)return {...recent,source:'cache'};
   let timeout;
   try{
     Location.setAccuracyToHundredMeters();
     const request=Location.current();
     const result=await Promise.race([request,new Promise(resolve=>{timeout=Timer.schedule(config.runsInWidget||args.widgetAction?4:8,false,()=>resolve(null));})]);
-    const nearest=nearestStop(result);
-    if(nearest){const record={...nearest,ts:Date.now()};saveLocal(GPS_CACHE,record);return {...record,source:'gps'};}
+    const nearest=nearestStop(result,homeward);
+    if(nearest){const record={...nearest,ts:Date.now()};saveLocal(homeward?'school_homeward_gps_v1.json':GPS_CACHE,record);return {...record,source:'gps'};}
   }catch(_){}finally{try{timeout?.invalidate();}catch(_){}}
-  const last=cachedGPS(5*MIN);
+  const last=cachedGPS(5*MIN,homeward);
   return last?{...last,source:'cache'}:null;
 }
-function transitPlace(state,gps=null){const fallback=fallbackPlace(state);return fallback?(gps&&has(PLACES,gps.key)?PLACES[gps.key]:fallback):null;}
+function transitPlace(state,gps=null){const fallback=fallbackPlace(state),candidate=gps&&has(PLACES,gps.key)?PLACES[gps.key]:null;return fallback?(candidate&&(state.kind!=='after'||homeStop(candidate))?candidate:fallback):null;}
 function gpsLabel(gps){return !gps?'По времени':gps.source==='cache'?'GPS · кеш':gps.approx?'GPS ≈':'GPS';}
 async function resolveTransit(state,now,force=false){
   if(!fallbackPlace(state))return null;
-  const gps=await locateStop(force),place=transitPlace(state,gps);
+  const gps=await locateStop(force,state.kind==='after'),place=transitPlace(state,gps);
   const data=await getTransit(place,getNow(),force);
   return {...data,gps};
 }
@@ -611,7 +613,8 @@ function lessonFraction(s,now){return s.current?clamp((+now-+s.current.start)/(+
 function schoolFraction(s,now){return s.first&&s.last?clamp((+now-+s.first.start)/(+s.last.end-+s.first.start)):0;}
 // Schedule dates use Riga wall-clock fields. Convert to an actual instant for WidgetDate.
 function realDate(wall){let x=+wall;for(let i=0;i<4;i++){const delta=+wall-+getNow(new Date(x));if(Math.abs(delta)<1000)break;x+=delta;}return new Date(x);}
-function timer(p,at,now,size,color){if(at==null)return text(p,'—',size,color,'bold');const date=realDate(new Date(at));if(+date<=Date.now()||typeof p.addDate!=='function')return text(p,duration(minutes(now,at)),size,color,'bold');const d=p.addDate(date);d.applyTimerStyle();d.font=Font.boldSystemFont(size);d.textColor=new Color(color);d.lineLimit=1;d.minimumScaleFactor=.7;return d;}
+function timer(p,at,now,size,color){if(at==null||!Number.isFinite(+at))return text(p,'—',size,color,'bold');return text(p,duration(minutes(now,at)),size,color,'bold');}
+function arrivalLabel(at,now){if(at==null||!Number.isFinite(+at))return '—';const d=new Date(at);return (ymd(d)!==ymd(now)?'зав. ':'')+hm(d);}
 function dimensions(family){let sw=390;try{const s=Device.screenSize();sw=Math.min(s.width,s.height);}catch(_){}const sizes={320:292,360:310,375:329,390:338,393:338,402:344,414:360,428:364,430:364,440:376};const width=sizes[sw]|| (sw>=768?340:Math.min(338,Math.max(292,sw-54)));return {width:family==='small'?Math.floor((width-16)/2):width,big:family==='large'||family==='extraLarge'};}
 function header(w,me,wx,now,family,big){const h=row(w);const compact=family==='medium';const left=compact?row(h):col(h);left.url=actionURL({view:'flow'});text(left,'School Flow ↗',big?15:10,C.white,'bold');if(compact){left.addSpacer(5);text(left,hm(now),9,C.muted);}else text(left,`${greeting(me)} · ${hm(now)}${wx?.stale?'*':''}`,big?12:9,C.muted);h.addSpacer();if(wx){symbol(h,weatherIcon(wx.code,wx.day),big?22:17,C.yellow);h.addSpacer(3);}text(h,wx?temp(wx.t)+(wx.stale?'*':''):'—°',big?22:16,C.white,'bold');h.addSpacer(5);refreshButton(h,family);}
 function garment(wx){
@@ -699,7 +702,7 @@ function classPair(w,me,other,now,inner,big,wx){
  sharedClassTile(classes,other,true,tileWidth,tileHeight,decoration,big);
 }
 function urgency(m){return m<=1?C.red:m<=5?C.yellow:m<=12?C.green:C.white;}
-function tramPair(w,tr,now,inner,big){const h=row(w);symbol(h,'tram.fill',big?15:11,C.green);h.addSpacer(4);text(h,`${tr.place.name} → ${tr.place.toward}`,big?13:10,C.muted,'medium');h.addSpacer();text(h,gpsLabel(tr.gps),big?10:8,tr.gps?C.green:C.muted);w.addSpacer(4);const r=row(w);const width=Math.floor((inner-6)/2);const entries=nextTrams(tr.place,now,tr.rows);const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));for(const [i,t] of entries.entries()){if(i)r.addSpacer(6);const p=panel(r,width,big?12:5,t.route==='7'?C.green:C.blue);const h=row(p);text(h,`№ ${t.route}`,big?15:11,t.route==='7'?C.green:C.blue,'bold');h.addSpacer();text(h,t.live?'live':'план*',big?11:9,C.muted);p.addSpacer(2);const mins=t.at==null?Infinity:minutes(now,t.at),color=urgency(mins);const time=row(p);timer(time,t.at,now,big?32:19,color);p.addSpacer(2);const detail=row(p);text(detail,t.at==null?'Нет рейса':`${ymd(new Date(t.at))!==ymd(now)?'завтра ':''}${hm(new Date(t.at))}`,big?13:10,C.muted,'medium');detail.addSpacer();if(t.at!=null&&t.at===earliest)text(detail,'ближайший',big?10:8,C.green,'medium');p.addSpacer(2);progress(p,t.at==null?0:1-clamp(mins/20),color,width-(big?24:10),3);}}
+function tramPair(w,tr,now,inner,big){const h=row(w);symbol(h,'tram.fill',big?15:11,C.green);h.addSpacer(4);text(h,`${tr.place.name} → ${tr.place.toward}`,big?13:10,C.muted,'medium');h.addSpacer();text(h,gpsLabel(tr.gps),big?10:8,tr.gps?C.green:C.muted);w.addSpacer(4);const r=row(w);const width=Math.floor((inner-6)/2);const entries=nextTrams(tr.place,now,tr.rows);const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));for(const [i,t] of entries.entries()){if(i)r.addSpacer(6);const p=panel(r,width,big?12:5,t.route==='7'?C.green:C.blue);const h=row(p);text(h,`№ ${t.route}`,big?15:11,t.route==='7'?C.green:C.blue,'bold');h.addSpacer();text(h,t.live?'live':'план*',big?11:9,C.muted);p.addSpacer(2);const mins=t.at==null?Infinity:minutes(now,t.at),color=urgency(mins);const time=row(p);if(lessonState(now,'9c').kind==='after')text(time,arrivalLabel(t.at,now),big?32:19,color,'bold');else timer(time,t.at,now,big?32:19,color);p.addSpacer(2);const detail=row(p);text(detail,t.at==null?'Нет рейса':`${ymd(new Date(t.at))!==ymd(now)?'завтра ':''}${hm(new Date(t.at))}`,big?13:10,C.muted,'medium');detail.addSpacer();if(t.at!=null&&t.at===earliest)text(detail,'ближайший',big?10:8,C.green,'medium');p.addSpacer(2);progress(p,t.at==null?0:1-clamp(mins/20),color,width-(big?24:10),3);}}
 function footerSchool(w,me,now,inner,big){
  const band=row(w);
  symbol(band,"arrow.turn.down.right",big?14:11,C.blue);
@@ -714,7 +717,7 @@ function footerSchool(w,me,now,inner,big){
  text(count,"Уроков осталось · "+me.remaining,big?11:9,C.green,"bold");
 }
 function footerTravel(w,me,other,now,big){const a=row(w);text(a,'9C',big?12:9,C.blue,'bold');a.addSpacer(4);text(a,me.kind==='after'?`Конец ${hm(me.last.end)} · ${nextText(me,now)}`:`${nextText(me,now)} · конец ${hm(me.last.end)}`,big?12:9,C.white);const b=row(w);text(b,'♥ 9B',big?12:9,C.pink,'bold');b.addSpacer(4);text(b,other.current?currentLabel(other)+roomSuffix(other.current):nextText(other,now),big?12:9,C.white);}
-function smallLayout(w,me,other,now,wx,tr,family,inner){header(w,me,wx,now,family,false);w.addSpacer(4);if(tr){text(w,`${tr.place.short} → ${tr.place.toward}`,9,C.muted);for(const t of nextTrams(tr.place,now,tr.rows)){const r=row(w);text(r,`№${t.route}`,11,C.blue,'bold');r.addSpacer(5);timer(r,t.at,now,14,urgency(t.at==null?Infinity:minutes(now,t.at)));r.addSpacer();text(r,t.live?'live':'план*',8,C.muted);}w.addSpacer(4);}text(w,`9C · ${currentLabel(me)}${roomSuffix(me.current||me.upcoming)}`,11,C.blue,'bold');text(w,`Далее ${nextText(me,now)}`,9,C.muted);text(w,`♥ 9B · ${currentLabel(other)}${roomSuffix(other.current||other.upcoming)}`,10,C.pink,'bold');text(w,dayEnd(me,now),9,C.green);}
+function smallLayout(w,me,other,now,wx,tr,family,inner){header(w,me,wx,now,family,false);w.addSpacer(4);if(tr){text(w,`${tr.place.short} → ${tr.place.toward}`,9,C.muted);for(const t of nextTrams(tr.place,now,tr.rows)){const r=row(w);text(r,`№${t.route}`,11,C.blue,'bold');r.addSpacer(5);if(me.kind==='after')text(r,arrivalLabel(t.at,now),14,C.green,'bold');else timer(r,t.at,now,14,urgency(t.at==null?Infinity:minutes(now,t.at)));r.addSpacer();text(r,t.live?'live':'план*',8,C.muted);}w.addSpacer(4);}text(w,`9C · ${currentLabel(me)}${roomSuffix(me.current||me.upcoming)}`,11,C.blue,'bold');text(w,`Далее ${nextText(me,now)}`,9,C.muted);text(w,`♥ 9B · ${currentLabel(other)}${roomSuffix(other.current||other.upcoming)}`,10,C.pink,'bold');text(w,dayEnd(me,now),9,C.green);}
 function solarTime(value){return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)?Date.parse(value.replace(/Z$/, "")+"Z"):NaN;}
 function daylightBand(now,wx){
   const h=now.getUTCHours()+now.getUTCMinutes()/60;
@@ -845,13 +848,13 @@ function lockWidget(now,family,transit=null){
   const place=transit?.place||PLACES.krasta;
   w.url=actionURL({view:"locktram",stop:place.key});
   const entries=nextTrams(place,now,transit?.rows||[]);
-  text(w,place.name+" · трамваи",10,C.white,"medium");
+  text(w,place.name+(transit?.homeward?' → Krasta masīvs':' · трамваи'),10,C.white,"medium");
   const line=row(w);
   for(const [i,t] of entries.entries()){
    if(i)line.addSpacer(8);
    const p=col(line);
    text(p,"№"+t.route+(t.at!=null&&!t.live?"*":""),10,C.white,"medium");
-   if(t.at!=null&&Number.isFinite(t.at))timer(p,t.at,now,18,C.white);
+   if(t.at!=null&&Number.isFinite(t.at)){if(transit?.homeward)text(p,arrivalLabel(t.at,now),18,C.white,'bold');else timer(p,t.at,now,18,C.white);}
    else text(p,"—",18,C.white,"bold");
   }
   return w;
@@ -913,7 +916,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.2.2</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.2.3</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false,wantsFlow=false;view.shouldAllowRequest=r=>{const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);if(level){const row=planRows[Number(level[1])];if(row){const prefs=obj(readLocal(TASK_PREFS));prefs[row.id]={difficulty:Number(level[2])};saveLocal(TASK_PREFS,prefs);}return false;}const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);if(mark){const index=Number(mark[1]),done=mark[2]==='1',row=planRows[index];if(row && row.kind!=='exam'){try{writeDone(row,done);view.evaluateJavaScript(`{const b=document.getElementById('mark${index}');b.setAttribute('aria-pressed','${done}');b.textContent='${done?'✓ Готово · отменить':'Отметить готовым'}';}`).catch(()=>{});}catch(_){view.evaluateJavaScript("alert('Не удалось сохранить отметку')").catch(()=>{});}}return false;}if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'flow'})){wantsFlow=true;return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();else if(wantsFlow)await flowDashboard(getNow());
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
@@ -968,7 +971,7 @@ async function tramDetails(route,place,now,source=""){
 async function openContext(now=getNow()){
   const state=lessonState(now,"9c");
   if(!fallbackPlace(state)){await classDetails("both",now);return;}
-  const gps=await locateStop(true);now=getNow();
+  const gps=await locateStop(true,state.kind==='after');now=getNow();
   const place=transitPlace(lessonState(now,"9c"),gps);
   if(place)await tramDetails("both",place,now,gpsLabel(gps));
   else await classDetails("both",now);
@@ -1058,9 +1061,9 @@ async function main(){
   if(config.runsInWidget && !action && (config.widgetFamily||"").startsWith("accessory")){
    let lockTransit=null;
    if(config.widgetFamily==="accessoryRectangular"){
-    const n=getNow(),state=lessonState(n,"9c"),gps=await locateStop(false);
-    const place=gps&&has(PLACES,gps.key)?PLACES[gps.key]:fallbackPlace(state)||(n.getUTCHours()<12?PLACES.krasta:PLACES.malnavas);
-    lockTransit=await getTransit(place,getNow(),false);
+    const n=getNow(),state=lessonState(n,"9c"),homeward=state.kind==='after',gps=await locateStop(false,homeward);
+    const place=transitPlace(state,gps)||(gps&&has(PLACES,gps.key)?PLACES[gps.key]:(n.getUTCHours()<12?PLACES.krasta:PLACES.malnavas));
+    lockTransit={...await getTransit(place,getNow(),false),homeward,gps};
    }
    Script.setWidget(lockWidget(getNow(),config.widgetFamily,lockTransit));
    return;
