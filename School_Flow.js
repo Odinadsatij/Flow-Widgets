@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 17.2.1
-// School Flow v17.2.1 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 17.2.2
+// School Flow v17.2.2 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 17.2.1","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 17.2.2","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -427,7 +427,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 17.2.1","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 17.2.2","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -818,7 +818,7 @@ function drawHomework(w,now,compact=false){
  else if(!exam)text(block,HW.status!=="OK"?ekStatus():plan.rows.length?"Всё готово":"Заданий нет",10,C.green);
  if(exam)text(block,"КР · "+exam.date.slice(8)+"."+exam.date.slice(5,7)+" · "+exam.subject,10,C.yellow);
 }
-function lockWidget(now,family){
+function lockWidget(now,family,transit=null){
  const w=new ListWidget();
  w.url=actionURL({view:"tomorrow"});
  w.refreshAfterDate=new Date(Date.now()+MIN);
@@ -838,6 +838,22 @@ function lockWidget(now,family){
   });
   const countdown=shared?" "+minutes(now,states[0].current.end)+"′":"";
   text(w,labels.join(" / ")+countdown,12,C.white);
+  return w;
+ }
+ if(family==="accessoryRectangular"){
+  w.spacing=0;w.setPadding(0,0,0,0);
+  const place=transit?.place||PLACES.krasta;
+  w.url=actionURL({view:"locktram",stop:place.key});
+  const entries=nextTrams(place,now,transit?.rows||[]);
+  text(w,place.name+" · трамваи",10,C.white,"medium");
+  const line=row(w);
+  for(const [i,t] of entries.entries()){
+   if(i)line.addSpacer(8);
+   const p=col(line);
+   text(p,"№"+t.route+(t.at!=null&&!t.live?"*":""),10,C.white,"medium");
+   if(t.at!=null&&Number.isFinite(t.at))timer(p,t.at,now,18,C.white);
+   else text(p,"—",18,C.white,"bold");
+  }
   return w;
  }
  const plan=nextDayPlan(now,obj(readLocal(DONE_FILE)));
@@ -897,7 +913,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.2.1</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.2.2</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false,wantsFlow=false;view.shouldAllowRequest=r=>{const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);if(level){const row=planRows[Number(level[1])];if(row){const prefs=obj(readLocal(TASK_PREFS));prefs[row.id]={difficulty:Number(level[2])};saveLocal(TASK_PREFS,prefs);}return false;}const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);if(mark){const index=Number(mark[1]),done=mark[2]==='1',row=planRows[index];if(row && row.kind!=='exam'){try{writeDone(row,done);view.evaluateJavaScript(`{const b=document.getElementById('mark${index}');b.setAttribute('aria-pressed','${done}');b.textContent='${done?'✓ Готово · отменить':'Отметить готовым'}';}`).catch(()=>{});}catch(_){view.evaluateJavaScript("alert('Не удалось сохранить отметку')").catch(()=>{});}}return false;}if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'flow'})){wantsFlow=true;return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();else if(wantsFlow)await flowDashboard(getNow());
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
@@ -1032,14 +1048,21 @@ async function main(){
   if(!config.runsInWidget&&!action&&q.view==="tomorrow"){await tomorrowDetails();return;}
   if(!config.runsInWidget&&!action&&!force&&q.view!=="preview"){
     // Direct launches (including the old widget's Run Script setting) also open the right page.
-    if(q.view==="flow")await flowDashboard(getNow());
+    if(q.view==="locktram"&&has(PLACES,q.stop))await tramDetails("both",PLACES[q.stop],getNow());
+    else if(q.view==="flow")await flowDashboard(getNow());
     else if(q.view==="class"&&["9c","9b"].includes(q.cls))await classDetails(q.cls,getNow());
     else if(q.view==="tram"&&["7","14"].includes(q.route)&&["krasta","malnavas"].includes(q.stop))await tramDetails(q.route,PLACES[q.stop],getNow());
     else await openContext();
     return;
   }
   if(config.runsInWidget && !action && (config.widgetFamily||"").startsWith("accessory")){
-   Script.setWidget(lockWidget(getNow(),config.widgetFamily));
+   let lockTransit=null;
+   if(config.widgetFamily==="accessoryRectangular"){
+    const n=getNow(),state=lessonState(n,"9c"),gps=await locateStop(false);
+    const place=gps&&has(PLACES,gps.key)?PLACES[gps.key]:fallbackPlace(state)||(n.getUTCHours()<12?PLACES.krasta:PLACES.malnavas);
+    lockTransit=await getTransit(place,getNow(),false);
+   }
+   Script.setWidget(lockWidget(getNow(),config.widgetFamily,lockTransit));
    return;
   }
   let now=getNow();
