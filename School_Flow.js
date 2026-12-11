@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 17.3.0
-// School Flow v17.3.0 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 17.3.1
+// School Flow v17.3.1 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 17.3.0","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 17.3.1","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -428,7 +428,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 17.3.0","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 17.3.1","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -535,6 +535,19 @@ function homeStop(p){return !!p&&(p.key===PLACES.malnavas.key||String(p.directio
 function lowPower(){try{return typeof Device.isInLowPowerMode==="function"&&Device.isInLowPowerMode();}catch(_){return false;}}
 const ENGINE_FILE="school_engine_status.json";
 function engineLog(key,value){const d=obj(readLocal(ENGINE_FILE));d[key]={value,ts:Date.now()};saveLocal(ENGINE_FILE,d);}
+// Public school entrance shared with the classmates edition. No user coordinates are retained.
+const SCHOOL_WALK_ENTRANCE={lat:56.90781,lon:24.18016};
+function schoolWalkEstimate(lat,lon,accuracy){
+ if(!Number.isFinite(accuracy)||accuracy<0||accuracy>150)return null;
+ const d=distanceToStop(lat,lon,SCHOOL_WALK_ENTRANCE);
+ return d<=850?Math.max(1,Math.ceil(d*1.25/75)):null;
+}
+function schoolWalkLate(now,state,gps,stamp=Date.now()){
+ const walk=gps?.schoolWalk, first=state.first?.start, age=stamp-gps?.ts;
+ if(state.kind!=="before"||!first||!Number.isFinite(+first)||!Number.isInteger(walk)||walk<1||walk>15||!Number.isFinite(age)||age<0||age>=MIN)return 0;
+ return Math.max(0,Math.ceil((+now+walk*MIN-+first)/MIN));
+}
+const schoolWalkWarning=m=>m>0?`Пешком: опоздание ≈ ${m} мин`:"";
 function nearestStop(location){
  const lat=location?.latitude,lon=location?.longitude,accuracy=location?.horizontalAccuracy;
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
@@ -553,9 +566,9 @@ function nearestStop(location){
  const zone=ambiguous&&previous?.zone?previous.zone:sd<hd?"school":"home";
  const ranked=Object.values(PLACES).filter(p=>valid(p)&&has(TRAM_SCHED,p.key)&&homeStop(p)===(zone==="school")).map(p=>({key:p.key,dist:distanceToStop(lat,lon,p)})).sort((a,b)=>a.dist-b.dist);
  if(!ranked.length)return null;
- return {key:ranked[0].key,zone,walk:Math.max(1,Math.ceil(ranked[0].dist*1.25/75)),approx:ambiguous||(ranked.length>1&&ranked[1].dist-ranked[0].dist<2*margin)};
+ return {key:ranked[0].key,zone,schoolWalk:schoolWalkEstimate(lat,lon,accuracy),walk:Math.max(1,Math.ceil(ranked[0].dist*1.25/75)),approx:ambiguous||(ranked.length>1&&ranked[1].dist-ranked[0].dist<2*margin)};
 }
-// Only the selected public stop, zone and timestamp are stored, not raw GPS coordinates.
+// Only the selected public stop, zone, walking estimates and timestamp are stored locally.
 const GPS_CACHE='school_direction_gps_v2.json';
 function cachedGPS(maxAge){const c=readLocal(GPS_CACHE),age=Date.now()-c?.ts;return c&&has(PLACES,c.key)&&["home","school"].includes(c.zone)&&Number.isFinite(age)&&age>=0&&age<maxAge?c:null;}
 async function locateStop(force=false){
@@ -732,7 +745,7 @@ function classPair(w,me,other,now,inner,big,wx){
  sharedClassTile(classes,other,true,tileWidth,tileHeight,decoration,big);
 }
 function urgency(m){return m<=1?C.red:m<=5?C.yellow:m<=12?C.green:C.white;}
-function tramPair(w,tr,now,inner,big){const h=row(w);symbol(h,'tram.fill',big?15:11,C.green);h.addSpacer(4);text(h,`${tr.place.name} → ${tr.place.toward}`,big?13:10,C.muted,'medium');h.addSpacer();text(h,Number.isFinite(tr.gps?.walk)?'≈'+tr.gps.walk+' мин пешком':gpsLabel(tr.gps),big?10:8,tr.gps?C.green:C.muted);w.addSpacer(4);const r=row(w);const width=Math.floor((inner-6)/2);const entries=nextTrams(tr.place,now,tr.rows);const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));for(const [i,t] of entries.entries()){if(i)r.addSpacer(6);const p=panel(r,width,big?12:5,t.route==='7'?C.green:C.blue);const h=row(p);text(h,`№ ${t.route}`,big?15:11,t.route==='7'?C.green:C.blue,'bold');h.addSpacer();text(h,t.live?'live':'план*',big?11:9,C.muted);p.addSpacer(2);const mins=t.at==null?Infinity:minutes(now,t.at),color=urgency(mins);const time=row(p);tramTimer(time,t.at,now,big?32:19,color);p.addSpacer(2);const detail=row(p);text(detail,t.at==null?'Нет рейса':`${ymd(new Date(t.at))!==ymd(now)?'завтра ':''}${hm(new Date(t.at))}`,big?13:10,C.muted,'medium');detail.addSpacer();if(t.at!=null&&t.at===earliest)text(detail,'ближайший',big?10:8,C.green,'medium');p.addSpacer(2);progress(p,t.at==null?0:1-clamp(mins/20),color,width-(big?24:10),3);}}
+function tramPair(w,tr,now,inner,big,walkLate=0){const h=row(w);symbol(h,'tram.fill',big?15:11,C.green);h.addSpacer(4);text(h,`${tr.place.name} → ${tr.place.toward}`,big?13:10,C.muted,'medium');h.addSpacer();text(h,walkLate?schoolWalkWarning(walkLate):Number.isFinite(tr.gps?.walk)?'≈'+tr.gps.walk+' мин пешком':gpsLabel(tr.gps),big?10:8,walkLate?C.red:tr.gps?C.green:C.muted);w.addSpacer(4);const r=row(w);const width=Math.floor((inner-6)/2);const entries=nextTrams(tr.place,now,tr.rows);const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));for(const [i,t] of entries.entries()){if(i)r.addSpacer(6);const p=panel(r,width,big?12:5,t.route==='7'?C.green:C.blue);const h=row(p);text(h,`№ ${t.route}`,big?15:11,t.route==='7'?C.green:C.blue,'bold');h.addSpacer();text(h,t.live?'live':'план*',big?11:9,C.muted);p.addSpacer(2);const mins=t.at==null?Infinity:minutes(now,t.at),color=urgency(mins);const time=row(p);tramTimer(time,t.at,now,big?32:19,color);p.addSpacer(2);const detail=row(p);text(detail,t.at==null?'Нет рейса':`${ymd(new Date(t.at))!==ymd(now)?'завтра ':''}${hm(new Date(t.at))}`,big?13:10,C.muted,'medium');detail.addSpacer();if(t.at!=null&&t.at===earliest)text(detail,'ближайший',big?10:8,C.green,'medium');p.addSpacer(2);progress(p,t.at==null?0:1-clamp(mins/20),color,width-(big?24:10),3);}}
 function footerSchool(w,me,now,inner,big){
  const band=row(w);
  symbol(band,"arrow.turn.down.right",big?14:11,C.blue);
@@ -747,7 +760,7 @@ function footerSchool(w,me,now,inner,big){
  text(count,"Уроков осталось · "+me.remaining,big?11:9,C.green,"bold");
 }
 function footerTravel(w,me,other,now,big){const a=row(w);text(a,'9C',big?12:9,C.blue,'bold');a.addSpacer(4);text(a,me.kind==='after'&&me.last?`Конец ${hm(me.last.end)} · ${nextText(me,now)}`:`${nextText(me,now)}${me.last?' · конец '+hm(me.last.end):''}`,big?12:9,C.white);const b=row(w);text(b,'♥ 9B',big?12:9,C.pink,'bold');b.addSpacer(4);text(b,other.current?currentLabel(other)+roomSuffix(other.current):nextText(other,now),big?12:9,C.white);}
-function smallLayout(w,me,other,now,wx,tr,family,inner){header(w,me,wx,now,family,false);w.addSpacer(4);if(tr){text(w,`${tr.place.short} → ${tr.place.toward}`,9,C.muted);for(const t of nextTrams(tr.place,now,tr.rows)){const r=row(w);text(r,`№${t.route}`,11,C.blue,'bold');r.addSpacer(5);tramTimer(r,t.at,now,14,urgency(t.at==null?Infinity:minutes(now,t.at)));r.addSpacer();text(r,t.live?'live':'план*',8,C.muted);}w.addSpacer(4);}text(w,`9C · ${currentLabel(me)}${roomSuffix(me.current||me.upcoming)}`,11,C.blue,'bold');text(w,`Далее ${nextText(me,now)}`,9,C.muted);text(w,`♥ 9B · ${currentLabel(other)}${roomSuffix(other.current||other.upcoming)}`,10,C.pink,'bold');text(w,dayEnd(me,now),9,C.green);}
+function smallLayout(w,me,other,now,wx,tr,family,inner){header(w,me,wx,now,family,false);w.addSpacer(4);if(tr){const late=schoolWalkLate(now,me,tr.gps);text(w,late?schoolWalkWarning(late):`${tr.place.short} → ${tr.place.toward}`,9,late?C.red:C.muted);for(const t of nextTrams(tr.place,now,tr.rows)){const r=row(w);text(r,`№${t.route}`,11,C.blue,'bold');r.addSpacer(5);tramTimer(r,t.at,now,14,urgency(t.at==null?Infinity:minutes(now,t.at)));r.addSpacer();text(r,t.live?'live':'план*',8,C.muted);}w.addSpacer(4);}text(w,`9C · ${currentLabel(me)}${roomSuffix(me.current||me.upcoming)}`,11,C.blue,'bold');text(w,`Далее ${nextText(me,now)}`,9,C.muted);text(w,`♥ 9B · ${currentLabel(other)}${roomSuffix(other.current||other.upcoming)}`,10,C.pink,'bold');text(w,dayEnd(me,now),9,C.green);}
 function solarTime(value){return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)?Date.parse(value.replace(/Z$/, "")+"Z"):NaN;}
 function daylightBand(now,wx){
   const h=now.getUTCHours()+now.getUTCMinutes()/60;
@@ -942,7 +955,7 @@ function dayProgress(w,now,inner){
  for(const [i,l] of lessons.entries()){if(i)r.addSpacer(3);const b=row(r);b.size=new Size(width,3);b.cornerRadius=2;b.backgroundColor=new Color(l.end<=now?C.green:l.start<=now?C.blue:'#FFFFFF',l.start>now?.18:.85);}
 }
 function makeWidget(now,wx,transit,family){const me=lessonState(now,'9c'),other=lessonState(now,'9b'),w=new ListWidget(),{width,big}=dimensions(family),pad=big?14:8,inner=width-2*pad;w.setPadding(pad,pad,pad,pad);w.spacing=0;const expected=transitPlace(me,transit?.gps);w.url=actionURL(expected?{view:'auto'}:{view:'class',cls:'9c'});if(!expected)transit=null;else if(transit?.place?.key!==expected.key)transit={place:expected,rows:[],gps:transit?.gps||null};
-{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:3);if(transit){tramPair(w,transit,now,inner,big);w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big,wx);}}else{classPair(w,me,other,now,inner,big,wx);w.addSpacer(big?14:3);footerSchool(w,me,now,inner,big);if(me.last){w.addSpacer(big?6:2);dayProgress(w,now,inner);}}w.addSpacer();drawHomework(w,now,!big);if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
+{applyWidgetBackground(w,now,wx,family);if(family==='small')smallLayout(w,me,other,now,wx,transit,family,inner);else{header(w,me,wx,now,family,big);w.addSpacer(big?12:3);if(transit){tramPair(w,transit,now,inner,big,schoolWalkLate(now,me,transit.gps));w.addSpacer(big?14:5);footerTravel(w,me,other,now,big);if(big){w.addSpacer(12);classPair(w,me,other,now,inner,big,wx);}}else{classPair(w,me,other,now,inner,big,wx);w.addSpacer(big?14:3);footerSchool(w,me,now,inner,big);if(me.last){w.addSpacer(big?6:2);dayProgress(w,now,inner);}}w.addSpacer();drawHomework(w,now,!big);if(big){w.addSpacer(4);const foot=row(w);text(foot,`обн. ${hm(now)}${wx?.stale?' · погода*':''}`,8,C.muted);foot.addSpacer();text(foot,transit?'Расписание трамваев ›':'Расписание 9C / 9B ›',8,C.muted);}}}
 const nextRefresh=Math.floor(Date.now()/MIN)*MIN+(lowPower()?5:1)*MIN;const arrivals=transit?nextTrams(transit.place,now,transit.rows).filter(t=>t.at!=null&&t.at>+now).map(t=>+realDate(new Date(t.at))+1000):[];w.refreshAfterDate=new Date(Math.min(nextRefresh,...arrivals));return w;}
 // Detail screens open through Scriptable URLs. No external account or location required.
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -952,7 +965,7 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
   const html=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><style>
   :root{color-scheme:dark;--a:${accent}}*{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101522;color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,sans-serif}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}.sub{color:#9aaac2;font-size:13px;line-height:1.5}.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--a)}section{background:#1b2738;border:1px solid #29374a;border-radius:16px;padding:14px;margin:14px 0}.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #314055}.item:first-of-type{border-top:0}.num{font-variant-numeric:tabular-nums;color:var(--a);min-width:42px;font-weight:700}.name{flex:1;min-width:0;font-weight:600}.muted{color:#9aaac2;font-size:12px;margin-top:4px}.active{background:#29405a;border-radius:10px;padding:12px;border-top:0}.tag{font-size:11px;color:#7ce6b1;font-weight:700}.done{opacity:.55}.tabs{display:flex;gap:7px;overflow-x:auto;margin:18px 0 6px;padding:2px 0 5px}button{border:1px solid #33445b;background:#202d40;color:#f3f6fc;padding:10px 12px;border-radius:11px;white-space:nowrap;font:600 13px -apple-system}button[aria-selected=true]{background:var(--a);color:#101522;border-color:var(--a)}[hidden]{display:none!important}.times{display:flex;flex-wrap:wrap;gap:7px}.time{background:#27384e;padding:8px 10px;border-radius:8px;font-variant-numeric:tabular-nums}.next{background:var(--a);color:#101522;font-weight:700}.hour{color:var(--a);font-size:13px;font-weight:700;margin:14px 0 7px}.foot{margin-top:16px;color:#9aaac2;font-size:12px;line-height:1.5}
   .hw{margin-top:7px;padding:8px 10px;border-left:2px solid #98F0C3;background:#152536;border-radius:6px;}.hwtitle{color:#98F0C3;font-size:11px;font-weight:700;margin-bottom:3px}.hwtext{color:#f3f6fc;font-weight:400;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}.done:has(.hw){opacity:1}.done:has(.hw)>.num{opacity:.55}
-  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.3.0</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<section><a style="color:#9ed7ff" href="${esc(actionURL({view:'engine'}))}">Smart Engine · диагностика ›</a></section><script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
+  </style></head><body><div class="eyebrow">SCHOOL FLOW / 17.3.1</div><h1>${esc(title)}</h1><div class="sub">${esc(subtitle)}</div>${title==="School Flow"?"":'<p><a style="color:#a5d1ff" href="'+esc(actionURL({view:"flow"}))+'">School Flow · Обзор дня →</a></p>'}${body}${title==='Mājasdarbi'?'':ekLink()}<section><a style="color:#9ed7ff" href="${esc(actionURL({view:'engine'}))}">Smart Engine · диагностика ›</a></section><script>function selectTab(group,index){document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{if(el.tagName==='BUTTON')el.setAttribute('aria-selected',String(el.dataset.index===String(index)));else el.hidden=el.dataset.index!==String(index)})}</script></body></html>`;
   const view=new WebView();let wantsHomework=false,wantsFlow=false;view.shouldAllowRequest=r=>{const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);if(level){const row=planRows[Number(level[1])];if(row){const prefs=obj(readLocal(TASK_PREFS));prefs[row.id]={difficulty:Number(level[2])};saveLocal(TASK_PREFS,prefs);}return false;}const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);if(mark){const index=Number(mark[1]),done=mark[2]==='1',row=planRows[index];if(row && row.kind!=='exam'){try{writeDone(row,done);view.evaluateJavaScript(`{const b=document.getElementById('mark${index}');b.setAttribute('aria-pressed','${done}');b.textContent='${done?'✓ Готово · отменить':'Отметить готовым'}';}`).catch(()=>{});}catch(_){view.evaluateJavaScript("alert('Не удалось сохранить отметку')").catch(()=>{});}}return false;}if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'engine'})){Safari.open(r.url);return false;}if(r.url===actionURL({view:'flow'})){wantsFlow=true;return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();else if(wantsFlow)await flowDashboard(getNow());
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
@@ -988,7 +1001,7 @@ function routeDayBody(place,route,d,now){
   const schedule=Object.keys(hours).sort().map(h=>`<div class="hour">${h}:00</div><div class="times">${hours[h].map(t=>`<span class="time ${t.at<+now?"done":t===first?"next":""}">${hm(new Date(t.at))}</span>`).join("")}</div>`).join("");
   return `<h2 style="color:${route==="7"?C.green:C.blue}">Трамвай №${route} · ${dateText(d)}</h2>${schedule||'<div class="sub">Рейсов нет</div>'}`;
 }
-async function tramDetails(route,place,now,source=""){
+async function tramDetails(route,place,now,source="",gps=null){
   const data=await getTransit(place,now,true);now=getNow();
   const routes=route==="both"?["7","14"]:[route];
   const nearest=nextTrams(place,now,list(data?.rows));
@@ -1000,6 +1013,8 @@ async function tramDetails(route,place,now,source=""){
     return live.length?live.slice(0,4):next?.at!=null?[next]:[];
   }).sort((a,b)=>a.at-b.at); */
   let body=`<section><h2>Ближайшие трамваи</h2>${upcoming.map(t=>`<div class="item"><div class="num" style="color:${t.route==="7"?C.green:C.blue}">№${esc(t.route)}<div class="muted">${hm(new Date(t.at))}</div></div><div class="name">${esc(duration(minutes(now,t.at)))}<div class="muted">${ymd(new Date(t.at))!==ymd(now)?"Завтра · ":""}${t.live?"Данные транспорта":"По сохранённому расписанию"}</div></div></div>`).join("")||'<div class="sub">Нет данных</div>'}</section>`;
+  const walkLate=schoolWalkLate(now,lessonState(now,"9c"),gps);
+  if(walkLate)body=`<section><h2>Пешком до школы</h2><p>Около ${gps.schoolWalk} мин. ${esc(schoolWalkWarning(walkLate))} к первому уроку.</p></section>`+body;
   const days=[midnight(now),plusDays(midnight(now),1)];
   body+=tabs("tramday",["Сегодня","Завтра"],0)+days.map((d,i)=>tabPanel("tramday",i,0,`<div class="sub" style="margin-bottom:14px">Плановые рейсы · ${dateText(d)}</div>`+routes.map(r=>routeDayBody(place,r,d,now)).join('<hr style="border:0;border-top:1px solid #314055;margin:22px 0">'))).join("");
   body+='<div class="foot">Плановое расписание взято из прежней версии и может быть устаревшим. Проверяй фактическое прибытие по данным транспорта.</div>';
@@ -1010,7 +1025,7 @@ async function openContext(now=getNow()){
   const state=lessonState(now,"9c");
   const gps=await locateStop(true);now=getNow();
   const place=transitPlace(lessonState(now,"9c"),gps);
-  if(place)await tramDetails("both",place,now,gpsLabel(gps));
+  if(place)await tramDetails("both",place,now,gpsLabel(gps),gps);
   else await classDetails("both",now);
 }
 function subjectHue(name){
