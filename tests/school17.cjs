@@ -31,5 +31,13 @@ run('HW={homework:[]}; readLocal=()=>({}); getWeather=async()=>null; getTransit=
  const html=env.rendered;
  for(const label of ['Live Timeline','Smart Morning','Arina Flow','Оценки','Контрольные','data-start'])assert.ok(html.includes(label),label);
  for(const [,script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script);
+ await run('classDetails("9b",new Date("2026-12-09T08:30:00Z"))');
+ const diary=env.rendered;
+ assert.match(diary,/class="diary" data-class="9b"/);
+ assert.equal((diary.match(/<button data-day="/g)||[]).length,21);
+ for(const cls of ['9b','9c'])assert.equal((diary.match(new RegExp('data-diaryclass="'+cls+'"','g'))||[]).length,21);
+ assert.match(diary,/let day=9;/);
+ for(const label of ['7–13 декабря','Сегодня','Предыдущая неделя','Следующая неделя','data-from=','data-to='])assert.ok(diary.includes(label),label);
+ for(const [,script] of diary.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(script);
  console.log('School Flow 17 checks passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});

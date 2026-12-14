@@ -111,11 +111,20 @@ vm.runInContext('let HW={}; const EK_FILE="mock",EK_TTL=0,MIN=60000,DAY=86400000
   Path:class{move(){}addLine(){}},Font:{boldSystemFont(){}},
   DrawContext:class{setLineWidth(){}setStrokeColor(){}strokeEllipse(){}addPath(){}strokePath(){drawn.push("arc")}setTextAlignedCenter(){}setTextColor(){}setFont(){}drawTextInRect(value){drawn.push(value)}getImage(){return {}}}});
  lock.ListWidget.prototype.addImage=()=>({centerAlignImage(){}});
- for(const [family,lines] of [['accessoryCircular',[]],['accessoryInline',['9C — / 9B —']],['accessoryRectangular',['9C · Урок','Math','На завтра · 1 ДЗ']]]){
+ for(const [family,lines] of [['accessoryCircular',[]],['accessoryInline',['9C — / 9B —']]]){
   lock.family=family;const widget=vm.runInContext('lockWidget(new Date(),family)',lock);
   assert.deepEqual(widget.lines,lines);assert.equal(widget.url,'tomorrow');
  }
  assert.deepEqual(drawn,['1','ДЗ']);
+ Object.assign(lock,{
+  PLACES:{krasta:{name:'A',toward:'B',key:'krasta'}},
+  row:w=>w,col:w=>w,
+  nextTrams:()=>[{route:'7',live:true,at:1},{route:'14',live:false,at:2}],
+  arrivalLabel:at=>at===1?'08:10':'08:15'
+ });
+ const tram=vm.runInContext('lockWidget(new Date(),"accessoryRectangular")',lock);
+ assert.deepEqual(tram.lines,['A → B','№7','08:10','№14*','08:15']);
+ assert.equal(tram.url,'locktram');
  lock.nextDayPlan=()=>({rows:[{}],pending:[],exams:[],title:'На завтра'});
  drawn.length=0;vm.runInContext('lockWidget(new Date(),"accessoryCircular")',lock);
  assert.deepEqual(drawn,['arc','0','ДЗ']);
