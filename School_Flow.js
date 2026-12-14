@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 17.4.0
-// School Flow v17.4.0 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 18.0.0
+// School Flow v18.0.0 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 17.4.0","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 18.0.0","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -428,7 +428,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 17.4.0","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 18.0.0","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -494,10 +494,10 @@ async function loadSchedule() {
 }
 function validBells(a) { return Array.isArray(a) && a.length>0 && a.every((r,i)=>Array.isArray(r)&&Number.isInteger(Number(r[0]))&&Number(r[0])>0&&/^\d{2}:\d{2}$/.test(r[1])&&/^\d{2}:\d{2}$/.test(r[2])&&r[1]<r[2]&&r[2]<="23:59"&&Number(r[1].slice(3))<60&&Number(r[2].slice(3))<60&&(!i||(a[i-1][2]<=r[1]&&Number(a[i-1][0])<Number(r[0])))); }
 function monday(d) { return plusDays(midnight(d),-((d.getUTCDay()+6)%7)); }
-function daySchedule(d,cls) {
+function daySchedule(d,cls,baseline=false) {
   const date=ymd(d), weekday=d.getUTCDay();
   const changes=list(DIARY.changes).filter(x=>x && !x.restored && String(x.cls||"9c").toLowerCase()===cls && x.date===date && (x.cancelled===true||x.replacement||x.room)).map(x=>({date,cls,replace:{[x.n]:x.cancelled===true?null:{subj:x.replacement,room:x.room||undefined}}}));
-  const overrides=[...BASE_OVERRIDES,...changes,...list(USER.overrides)].filter(x=>x && (!x.cls||x.cls==="*"||String(x.cls).toLowerCase()===cls) && (x.date?x.date===date:x.from<=date&&date<=x.to));
+  const overrides=baseline?[]:[...BASE_OVERRIDES,...changes,...list(USER.overrides)].filter(x=>x && (!x.cls||x.cls==="*"||String(x.cls).toLowerCase()===cls) && (x.date?x.date===date:x.from<=date&&date<=x.to));
   const status=overrides.filter(x=>typeof x.off==="boolean").pop();
   const key=`${d.getUTCMonth()+1}-${d.getUTCDate()}`;
   const holidays=obj(USER.holidays), holiday=has(holidays,date)?holidays[date]:has(holidays,key)?holidays[key]:HOLIDAYS[key];
@@ -635,6 +635,290 @@ async function getWeather(force=false) { const file="school_lite_weather_v2.json
 }
 // Compact Liquid Glass UI: no nested, tall panels in the medium family.
 const C={white:'#F8FAFF',muted:'#DCE6F3',soft:'#BCCBDD',blue:'#A5D1FF',pink:'#FFB9DF',green:'#98F0C3',yellow:'#FFE1A0',orange:'#FFD08D',red:'#FF9BA5',panel:'#FFFFFF'};
+
+const PREF_FILE="school_flow_appearance.json";
+const PALETTES={
+ Auto:null,Midnight:["#101E39","#142046","#271D44"],Frost:["#21465D","#204058","#112836"],
+ Aurora:["#113D46","#153051","#422664"],Sakura:["#47243F","#3F2349","#261F44"],OLED:["#000000","#000000","#000000"]
+};
+const INKS={sky:"#A5D1FF",rose:"#FFB9DF",mint:"#98F0C3",lilac:"#D6BEFF",gold:"#FFDF96"};
+function isoDay(s){
+ if(typeof s!=="string"||!/^\d{4}-\d\d-\d\d$/.test(s))return null;
+ const d=new Date(s+"T00:00:00Z");
+ return Number.isFinite(+d)&&ymd(d)===s?d:null;
+}
+function appearance(value){
+ const v=obj(value);
+ const pick=(data,key,fallback)=>typeof key==="string"&&has(data,key)?key:fallback;
+ return {theme:pick(PALETTES,v.theme,"Auto"),mine:pick(INKS,v.mine,"sky"),
+  other:pick(INKS,v.other,"rose"),focus:v.focus===true,garments:v.garments!==false,
+  homework:v.homework!==false,breaks:v.breaks!==false,weather:v.weather!==false,
+  vacation:isoDay(v.vacation)?v.vacation:"",finish:isoDay(v.finish)?v.finish:"",
+  startTerm:isoDay(v.startTerm)?v.startTerm:"",endTerm:isoDay(v.endTerm)?v.endTerm:""};
+}
+let UI=appearance({});
+function setAppearance(value){
+ UI=appearance(value);
+ C.blue=INKS[UI.mine];C.pink=INKS[UI.other];
+}
+function themeFor(now,wx){
+ const colors=PALETTES[UI.theme];
+ return colors?{colors,locations:[0,.5,1]}:weatherTheme(now,wx);
+}
+function schoolDates(now){
+ return [[UI.vacation,"До каникул"],[UI.finish,"До конца учебного года"]].map(([s,name])=>{
+  const date=isoDay(s);
+  return date&&date>=midnight(now)?{name,days:Math.round((date-midnight(now))/DAY),date}:null;
+ }).filter(Boolean).sort((a,b)=>a.days-b.days);
+}
+function studyFraction(now,lessons){
+ let all=0,passed=0;
+ for(const {start,end} of lessons){
+  all+=end-start;passed+=Math.max(0,Math.min(end-start,now-start));
+ }
+ return all?Math.floor(100*passed/all):null;
+}
+function progressPanel(now){
+ const week=Array.from({length:7},(_,i)=>daySchedule(plusDays(monday(now),i),"9c")).flat();
+ const data=[["День",studyFraction(now,daySchedule(now,"9c"))],["Неделя",studyFraction(now,week)]];
+ const start=isoDay(UI.startTerm),end=isoDay(UI.endTerm);
+ if(start&&end&&end>=start)data.push(["Четверть",Math.floor(100*clamp((now-start)/(end-start+DAY)))]);
+ const bars=data.filter(([,v])=>v!==null).map(([k,v])=>`<div class="meter"><div><span>${k}</span><b>${v}%</b></div><progress max="100" value="${v}"></progress></div>`).join("");
+ const dates=schoolDates(now).map(x=>`<div class="pair"><span>${x.name}</span><b>${x.days?x.days+" дн.":"Сегодня"}</b></div>`).join("");
+ return (bars?`<div class="meters">${bars}</div>`:"")+dates;
+}
+function preferencesMarkup(){
+ const colors={sky:"Голубой",rose:"Розовый",mint:"Мятный",lilac:"Сиреневый",gold:"Золотой"};
+ const picker=(id,label,options)=>`<label class="pair">${label}<select name="${id}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${UI[id]===k?"selected":""}>${v}</option>`).join("")}</select></label>`;
+ const checks=[["focus","Фокус · только главное"],["weather","Погода в шапке"],["garments","Значки одежды"],["homework","Задания внизу"],["breaks","Общая перемена в большом виджете"]];
+ const dates=[["startTerm","Начало четверти"],["endTerm","Конец четверти"],["vacation","Начало каникул"],["finish","Конец учебного года"]];
+ return `<form id="style-form">
+ <h2>Оформление</h2>
+ <div class="sample"><div><span>9C</span><span>9B</span></div><b>School Flow</b></div>
+ ${picker("theme","Тема",Object.fromEntries(Object.keys(PALETTES).map(k=>[k,k==="Auto"?"По погоде":k])))}
+ ${picker("mine","Цвет 9C",colors)}${picker("other","Цвет 9B",colors)}
+ ${checks.map(([id,label])=>`<label class="pair">${label}<input type="checkbox" name="${id}" ${UI[id]?"checked":""}></label>`).join("")}
+ <div class="sub">В фокусе скрыты одежда, строка заданий и общая перемена. Дневник и транспорт остаются доступны.</div>
+ <h2>Мои даты</h2><p class="sub">Оставь ненужные даты пустыми. Проценты дня и недели учитывают минуты уроков, четверти — календарное время.</p>
+ ${dates.map(([id,label])=>`<label class="pair">${label}<input name="${id}" type="date" value="${UI[id]}"></label>`).join("")}
+ <button type="submit" class="save">Сохранить на iPhone</button><div class="sub" id="saved" role="status"></div>
+ </form>
+ <script>
+ (()=>{
+  const form=document.querySelector("#style-form"),preview=form.querySelector(".sample");
+  const colors=${JSON.stringify(INKS)},themes=${JSON.stringify(PALETTES)};
+  function paint(){
+   const p=form.elements;
+   const palette=themes[p.theme.value]||["#19426b","#162541","#34284c"];
+   preview.style.background="linear-gradient(125deg,"+palette.join(",")+")";
+   preview.querySelectorAll("span").forEach((el,i)=>el.style.background=colors[i?p.other.value:p.mine.value]);
+   document.getElementById("saved").textContent="";
+  }
+  paint();form.onchange=paint;
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const data={};
+   for(const el of form.elements)if(el.name)data[el.name]=el.type==="checkbox"?el.checked:el.value;
+   if(data.startTerm&&data.endTerm&&data.startTerm>data.endTerm){
+    document.getElementById("saved").textContent="Конец четверти раньше начала.";return;
+   }
+   location.href="schoolflow-style:"+encodeURIComponent(JSON.stringify(data));
+  };
+ })();
+ </script>`;
+}
+function targetMark(values,target){
+ return Math.max(1,Math.ceil(target*(values.length+1)-values.reduce((s,n)=>s+n,0)-1e-8));
+}
+function gradeControls(values,subjectName){
+ const options=Array.from({length:10},(_,i)=>{
+  const goal=i+1,needed=targetMark(values,goal);
+  const answer=needed>10?"Одной оценки мало":"Нужна оценка "+needed;
+  return `<option value="${goal}" data-answer="${answer}" ${goal===8?"selected":""}>${goal}</option>`;
+ }).join("");
+ const first=targetMark(values,8);
+ return `<div class="pair calculator"><label>Цель <select aria-label="Целевой средний балл · ${esc(subjectName)}" onchange="this.parentNode.nextElementSibling.textContent=this.selectedOptions[0].dataset.answer">${options}</select></label>
+ <b>${first>10?"Одной оценки мало":"Нужна оценка "+first}</b></div>`;
+}
+function flowStyles(){
+ return `<style>
+ .tabs{position:sticky;top:0;z-index:3;background:#111b2bee;padding:7px;gap:4px;border-radius:17px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+ .tabs button{background:transparent;border:none;font-size:14px}.tabs button[aria-selected=true]{background:var(--a)}
+ .tabs:has([data-group="flow"]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+ [data-group="flow"][data-index]:is(button){padding:8px 0;font-size:clamp(12px,3.55vw,14px)}
+ @media(max-width:360px){.meter>div{flex-direction:column;align-items:flex-start}}
+ section[data-group]{border:none;background:#101a2be6;border-radius:22px;padding:17px}
+ .pair,.meter>div,.sample{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .pair{border-bottom:1px solid #ffffff12;padding:11px 0;font-size:14px}
+ .pair b{color:#9df4d2;font-size:13px}.pair select,.pair input{max-width:51%;min-width:0}
+ .pair input[type=date],select{border:1px solid #ffffff18;background:#223249;color:inherit;padding:7px;border-radius:10px;font:inherit}
+ .calculator select{max-width:none}.pair input[type=checkbox]{appearance:none;-webkit-appearance:none;width:42px;height:25px;border-radius:24px;margin:0;background:#455267;padding:3px;flex-shrink:0}
+ .pair input[type=checkbox]:checked{background:#299868}.pair input[type=checkbox]:before{display:block;content:"";width:19px;height:19px;background:white;border-radius:50%}
+ .pair input:checked:before{transform:translateX(17px)}
+ .sample{padding:18px 14px;border:1px solid #ffffff18;border-radius:17px}.sample span{display:inline-block;font-weight:700;color:#122239;padding:7px;border-radius:9px;margin-right:5px}
+ .save{background:var(--a);color:#091627;border:none;padding:14px;width:100%;margin:16px 0 6px}
+ .meters{display:flex;gap:12px;margin:12px 0 18px}.meter{flex:1;min-width:0}
+ .meter>div{color:#dbe5f6;font-size:12px;flex-wrap:wrap;gap:3px}.meter b{color:#98f0c3}
+ progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height:5px;margin:8px 0;border:none}
+ progress::-webkit-progress-bar{background:#ffffff1a;border-radius:8px}progress::-webkit-progress-value{background:#91ebca;border-radius:8px}
+ .meet{background:linear-gradient(120deg,#482745,#242d4a);padding:16px;border-radius:18px;color:#ffe1ee}.meet b{display:block;font-size:23px;margin:6px 0}
+ .change{padding:10px 12px;color:#ffdc9a;background:#45311788;border-radius:12px;font-size:13px;margin:8px 0}
+ .hw button{display:block;min-height:38px;margin-top:8px}
+ .sub{line-height:1.55}.item p{line-height:1.5}
+ @media(prefers-reduced-motion:no-preference){
+ .diarypanel:not([hidden]),section[data-group]:not([hidden]){animation:appear .18s ease-out}
+ @keyframes appear{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:none}}
+ .pair input:before{transition:transform .16s}
+ }
+ </style>`;
+}
+
+
+
+const SCHOOL_VERSION="18.0.0";
+const RELEASE_REPO="Odinadsatij/Flow-Widgets";
+const RELEASE_KEY="school-flow.release.v1";
+const RELEASE_FILE="School_Flow.js";
+const RELEASE_API="https://api.github.com/repos/"+RELEASE_REPO;
+function validRelease(item){
+ return item && item.file===RELEASE_FILE && ["version","sha256","commit"].every(k=>typeof item[k]==="string")
+  && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(item.version)
+  && /^[a-f0-9]{64}$/.test(item.sha256) && /^[a-f0-9]{40}$/.test(item.commit);
+}
+function newerRelease(a,b){
+ const left=a.split(".").map(Number),right=b.split(".").map(Number);
+ for(let i=0;i<3;i++)if(left[i]!==right[i])return left[i]>right[i];
+ return false;
+}
+function releaseState(){
+ try{return Keychain.contains(RELEASE_KEY)?obj(JSON.parse(Keychain.get(RELEASE_KEY))):{};}catch(_){return {};}
+}
+function releasePath(item){
+ if(!validRelease(item))throw Error("MANIFEST");
+ return localFile("school_flow_"+item.sha256+".txt");
+}
+function checkSchoolCode(code,item){
+ if(!validRelease(item)||typeof code!=="string"||!code.startsWith("// FLOW-PAYLOAD school "+item.version+"\n"))throw Error("VERSION");
+ if(sfSha256(code)!==item.sha256)throw Error("HASH");
+ return code;
+}
+function cachedRelease(item){
+ const {fm,path}=releasePath(item);
+ return checkSchoolCode(fm.readString(path),item);
+}
+async function requestRelease(url,raw=false){
+ const r=new Request(url);
+ r.timeoutInterval=6;
+ r.headers={Accept:raw?"application/vnd.github.raw+json":"application/json","User-Agent":"School-Flow-Scriptable","Cache-Control":"no-cache"};
+ const body=await r.loadString();
+ if(r.response?.statusCode!==200)throw Error(r.response?.statusCode===403||r.response?.statusCode===429?"LIMIT":"NETWORK");
+ return body;
+}
+async function releaseAt(commit,file,parse){
+ const raw="https://raw.githubusercontent.com/"+RELEASE_REPO+"/"+commit+"/"+file;
+ try{return parse(await requestRelease(raw,true));}
+ catch(_){return parse(await requestRelease(RELEASE_API+"/contents/"+file+"?ref="+commit,true));}
+}
+async function checkRelease(){
+ const head=JSON.parse(await requestRelease(RELEASE_API+"/git/ref/heads/main"));
+ const commit=head?.object?.sha;
+ if(head?.object?.type!=="commit"||typeof commit!=="string"||!/^[a-f0-9]{40}$/.test(commit))throw Error("MANIFEST");
+ return releaseAt(commit,"versions.json",data=>{
+  const m=JSON.parse(data);
+  const item={...m?.widgets?.school,commit};
+  if(m?.schema!==1||!validRelease(item))throw Error("MANIFEST");
+  return item;
+ });
+}
+function compileRelease(code){
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ return new AsyncFunction("FLOW_PROFILE","schoolFlowBaseVersion",code);
+}
+function newSelection(item,previous){
+ const entry=({file,version,commit,sha256})=>({file,version,commit,sha256});
+ const active=validRelease(item)?entry(item):null;
+ const backup=validRelease(previous)?entry(previous):null;
+ Keychain.set(RELEASE_KEY,JSON.stringify({active,backup}));
+}
+async function installRelease(item){
+ if(!validRelease(item)||!newerRelease(item.version,SCHOOL_VERSION))throw Error("VERSION");
+ const code=await releaseAt(item.commit,item.file,body=>checkSchoolCode(body,item));
+ compileRelease(code);
+ const old=releaseState();
+ if(validRelease(old.active)&&!newerRelease(item.version,old.active.version))throw Error("VERSION");
+ const {fm,path}=releasePath(item);
+ fm.writeString(path,code);
+ cachedRelease(item);
+ newSelection(item,old.active);
+ // Only remove a superseded copy created by this update center.
+ if(validRelease(old.backup)&&![old.active?.sha256,item.sha256].includes(old.backup.sha256)){
+  try{const back=releasePath(old.backup);if(fm.fileExists(back.path))fm.remove(back.path);}catch(_){}
+ }
+}
+function baseVersion(){
+ return typeof schoolFlowBaseVersion==="string"?schoolFlowBaseVersion:SCHOOL_VERSION;
+}
+function usableBackup(state,base){
+ return validRelease(state.backup)&&newerRelease(state.backup.version,base)&&newerRelease(state.active.version,state.backup.version);
+}
+function rollbackRelease(){
+ const state=releaseState();
+ if(!validRelease(state.active)||state.active.version!==SCHOOL_VERSION)throw Error("VERSION");
+ let previous=null;
+ if(usableBackup(state,baseVersion())){
+  try{cachedRelease(state.backup);previous=state.backup;}catch(_){}
+ }
+ newSelection(previous,null);
+}
+async function launchNewerSchool(){
+ // A newer private loader always takes precedence. Never fetch code during widget rendering.
+ if(typeof schoolFlowBaseVersion!=="undefined")return false;
+ const state=releaseState();
+ if(!validRelease(state.active)||!newerRelease(state.active.version,SCHOOL_VERSION))return false;
+ for(const item of [state.active,usableBackup(state,SCHOOL_VERSION)?state.backup:null]){
+  if(!item)continue;
+  try{
+   const run=compileRelease(cachedRelease(item));
+   await run(FLOW_PROFILE,SCHOOL_VERSION);
+   return true;
+  }catch(_){
+   try{
+    if(releaseState().active?.sha256===item.sha256)newSelection(item===state.active&&usableBackup(state,SCHOOL_VERSION)?state.backup:null,null);
+    engineLog("Обновления","Ошибка запуска "+item.version+" · откат");
+   }catch(_){}
+  }
+ }
+ return false;
+}
+function updateProblem(e){
+ return ({HASH:"SHA-256 не совпадает. Копия отклонена.",VERSION:"Не совпадает версия скрипта.",LIMIT:"GitHub временно ограничил запросы.",MANIFEST:"Некорректное описание выпуска."})[e?.message]||"Не удалось получить или проверить файлы. Попробуй позже.";
+}
+async function schoolUpdates(){
+ let candidate=null,error="";
+ try{candidate=await checkRelease();}catch(e){error=updateProblem(e);}
+ const state=releaseState(),active=validRelease(state.active)&&state.active.version===SCHOOL_VERSION&&baseVersion()!==SCHOOL_VERSION;
+ const previous=active&&usableBackup(state,baseVersion())?state.backup.version:baseVersion();
+ const upgrade=candidate&&newerRelease(candidate.version,SCHOOL_VERSION);
+ const info=candidate?(upgrade?"Доступна "+candidate.version:"Установлена актуальная версия")+"\n\n"+clean(candidate.notes):error;
+ const sheet=new Alert();
+ sheet.title="School Flow · "+SCHOOL_VERSION;
+ sheet.message=info+(candidate?"\n\nGitHub · "+candidate.commit.slice(0,7):"")+(active?"\nЛокальная копия проверена при запуске.":"\nРаботает основная версия.");
+ if(upgrade)sheet.addAction("Установить "+candidate.version);
+ if(active)sheet.addAction("Вернуться к "+previous);
+ sheet.addCancelAction("Закрыть");
+ const choice=await sheet.presentAlert();
+ if(choice<0)return;
+ const result=new Alert();result.title="School Flow";
+ try{
+  if(upgrade&&choice===0)await installRelease(candidate);
+  else if(active)rollbackRelease();
+  else return;
+  result.message="Готово. Изменения вступят в силу при следующем запуске.";
+ }catch(e){result.message=updateProblem(e)+" Текущая версия сохранена.";}
+ result.addAction("OK");await result.presentAlert();
+}
+
+
 function text(p,v,size=12,color=C.white,weight='regular'){const t=p.addText(String(v));t.font=weight==='bold'?Font.boldSystemFont(size):weight==='medium'?Font.mediumSystemFont(size):Font.systemFont(size);t.textColor=new Color(color);t.lineLimit=1;t.minimumScaleFactor=.72;return t;}
 function col(p){const s=p.addStack();s.layoutVertically();s.spacing=0;return s;}
 function row(p){const s=p.addStack();s.layoutHorizontally();s.centerAlignContent();s.spacing=0;return s;}
@@ -659,6 +943,7 @@ function tramTimer(p,at,now,size,color){return timer(p,at,now,size,color);}
 function arrivalLabel(at,now){if(at==null||!Number.isFinite(+at))return '—';const d=new Date(at);return (ymd(d)!==ymd(now)?'зав. ':'')+hm(d);}
 function dimensions(family){let sw=390;try{const s=Device.screenSize();sw=Math.min(s.width,s.height);}catch(_){}const sizes={320:292,360:310,375:329,390:338,393:338,402:344,414:360,428:364,430:364,440:376};const width=sizes[sw]|| (sw>=768?340:Math.min(338,Math.max(292,sw-54)));return {width:family==='small'?Math.floor((width-16)/2):width,big:family==='large'||family==='extraLarge'};}
 function header(w,me,wx,now,family,big){
+ if(!UI.weather)wx=null;
  const h=row(w),small=family==="small";
  const home=big||small?col(h):row(h);
  home.url=actionURL({view:"flow"});
@@ -676,13 +961,13 @@ function header(w,me,wx,now,family,big){
   symbol(h,weatherIcon(wx.code,wx.day),big?20:small?11:14,C.yellow);
   h.addSpacer(3);
  }
- text(h,wx?temp(wx.t)+(wx.stale?"*":""):"—°",big?19:small?13:15,C.white,"bold");
+ if(UI.weather)text(h,wx?temp(wx.t)+(wx.stale?"*":""):"—°",big?19:small?13:15,C.white,"bold");
  h.addSpacer(small?2:5);
  refreshButton(h,family);
 }
 
 function garment(wx){
- if(!wx)return "";
+ if(!wx||!UI.garments||UI.focus)return "";
  const t=Number.isFinite(wx.feels)?wx.feels:wx.t;
  if(!Number.isFinite(t))return "";
  if(t<=0||[71,73,75,77,85,86].includes(wx.code))return "🧣";
@@ -790,12 +1075,15 @@ function classPair(w,me,other,now,inner,big,wx){
  face.url=actionURL({view:"flow"});
  face.addSpacer();
  const caption=row(face);
+ caption.backgroundColor=new Color("#030912",.60);
+ caption.cornerRadius=14;
+ caption.setPadding(big?4:1,big?9:5,big?4:1,big?9:5);
  const title=current?(current.n===other.current.n?current.n+"-й урок":"Урок"):(me.kind==="break"?"Перемена":"До занятий");
  symbol(caption,current?"bell.fill":"clock.fill",big?13:10,accent);
  caption.addSpacer(4);
  text(caption,title,big?14:tight?10:11,accent,"bold");
  const end=current?current.end:me.next.start;
- const clock=timer(face,end,now,big?34:tight?21:26,C.white);
+ const clock=timer(face,end,now,big?34:tight?20:25,C.white);
  clock.leftAlignText();
  text(face,current?"до звонка":"до урока",big?12:tight?8:9,C.muted,"medium");
  face.addSpacer();
@@ -821,6 +1109,8 @@ function urgency(m){return m<=1?C.red:m<=5?C.yellow:m<=12?C.green:C.white;}
 
 function tramPair(w,tr,now,inner,big,walkLate=0){
  const heading=row(w),tight=!big&&inner<300;
+ const entries=nextTrams(tr.place,now,tr.rows);
+ const recommended=reachableRide(upcomingTrams(tr.place,now,tr.rows,6),now,tr.place,tr.gps);
  symbol(heading,"tram.fill",big?16:12,C.green);
  heading.addSpacer(5);
  text(heading,tr.place.name+" → "+tr.place.toward,big?14:10,C.white,"medium");
@@ -829,7 +1119,6 @@ function tramPair(w,tr,now,inner,big,walkLate=0){
  text(heading,walkLate?schoolWalkWarning(walkLate):walk,big?11:9,walkLate?C.red:C.muted,"medium");
  w.addSpacer(big?7:tight?2:4);
  const cards=row(w),width=Math.floor((inner-6)/2);
- const entries=nextTrams(tr.place,now,tr.rows);
  const earliest=Math.min(...entries.filter(t=>t.at!=null).map(t=>t.at));
  for(const [i,t] of entries.entries()){
   if(i)cards.addSpacer(6);
@@ -840,7 +1129,10 @@ function tramPair(w,tr,now,inner,big,walkLate=0){
   glassSurface(card,accent,big?18:12);
   const title=row(card);
   text(title,"№"+t.route,big?15:12,accent,"bold");
-  if(t.at!=null&&t.at===earliest){
+  if(recommended&&recommended.route===t.route){
+   title.addSpacer(4);
+   text(title,sameRide(t,recommended)?"Подходит":"На "+hm(new Date(recommended.at)),big&&width>145?10:8,C.green,"medium");
+  }else if(!recommended&&t.at!=null&&t.at===earliest){
    title.addSpacer(4);
    text(title,"Ближайший",big&&width>145?10:8,C.green,"medium");
   }
@@ -862,7 +1154,8 @@ function footerSchool(w,me,now,inner,big){
  if(!me.current&&!me.next){
   text(band,me.last?"Уроки окончены":"Свободный день",big?14:11,C.green,"medium");
   band.addSpacer();
-  text(band,"Ближайшие занятия ↑",big?12:10,C.muted);
+  const event=schoolDates(now)[0];
+  text(band,event?event.name+" · "+event.days+" дн.":"Ближайшие занятия ↑",big?12:10,C.muted);
   return;
  }
  const countWidth=big?98:78;
@@ -926,13 +1219,14 @@ function smallLayout(w,me,other,now,wx,tr,family,inner){
  if(tr){
   const late=schoolWalkLate(now,me,tr.gps);
   text(w,late?schoolWalkWarning(late):tr.place.short+" → "+tr.place.toward,9,late?C.red:C.muted);
+  const recommended=reachableRide(upcomingTrams(tr.place,now,tr.rows,6),now,tr.place,tr.gps);
   for(const t of nextTrams(tr.place,now,tr.rows)){
    const r=row(w);
    text(r,"№"+t.route,11,t.route==="7"?C.green:C.blue,"bold");
    r.addSpacer(5);
    tramTimer(r,t.at,now,tight?12:14,urgency(t.at==null?Infinity:minutes(now,t.at)));
    r.addSpacer();
-   text(r,t.live?"Live":"план*",8,C.muted);
+   text(r,(sameRide(recommended,t)?"✓ ":"")+(t.live?"Live":"план*"),8,sameRide(recommended,t)?C.green:C.muted);
   }
  }else if(me.current||me.next){
   const bell=row(w);
@@ -1010,7 +1304,7 @@ function weatherTheme(now,wx){
 }
 function readableColor(hex){const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16));const max=Math.max(...rgb);const scale=Math.min(1,94/max);return "#"+rgb.map(x=>Math.round(x*scale).toString(16).padStart(2,"0")).join("");}
 // Paint subtle weather artwork locally; no photos, downloads or animated image assets.
-function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=family==='large'||family==='extraLarge'?620:family==='small'?600:286;d.size=new Size(W,H);d.opaque=true;d.respectScreenScale=false;const theme=weatherTheme(now,wx),rgb=theme.colors.map(c=>readableColor(c).slice(1).match(/../g).map(v=>parseInt(v,16)));function rect(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillRect(new Rect(x,y,w,h));}function ellipse(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillEllipse(new Rect(x,y,w,h));}function hex(arr){return '#'+arr.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');}for(let y=0;y<H;y+=3){const t=y/H,i=t<theme.locations[1]?0:1,f=clamp((t-theme.locations[i])/(theme.locations[i+1]-theme.locations[i]));rect(0,y,W,3,hex(rgb[i].map((v,j)=>v+(rgb[i+1][j]-v)*f)));}const band=daylightBand(now,wx),night=['night','deepnight','evening'].includes(band),code=Number(wx?.code),snow=(code>=71&&code<=77)||code===85||code===86,rain=[51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)||code>=95,fog=code===45||code===48,cloud=code>=1&&code<=3;let seed=117;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};if(!rain&&!snow&&!fog&&code!==3){if(night){for(let i=0;i<38;i++){const x=random()*W,y=random()*H,r=.9+random()*1.7;ellipse(x,y,r,r,'#E6F2FF',.17+random()*.32);}ellipse(W-94,17,51,51,'#E2EDFF',.30);ellipse(W-80,10,49,49,hex(rgb[0]),1);}else{const y=band==='dawn'||band==='sunset'?H-94:12;for(let i=4;i>=1;i--)ellipse(W-132-i*10,y-i*10,86+i*20,86+i*20,'#FFD4A0',.035);ellipse(W-132,y,86,86,'#FFE0A6',.22);}}if(cloud||fog){for(let i=0;i<5;i++){const x=random()*W-65,y=random()*H;ellipse(x,y,160,29,fog?'#E1EBF4':'#D0E0F7',.09);ellipse(x+33,y-12,80,36,'#E1EBF4',.07);}}if(rain){for(let i=0;i<70;i++){const x=random()*W,y=random()*H;d.setStrokeColor(new Color('#A9D7FF',.12+random()*.18));d.setLineWidth(1.2);const p=new Path();p.move(new Point(x,y));p.addLine(new Point(x-4,y+11));d.addPath(p);d.strokePath();}}if(snow){for(let i=0;i<78;i++){const x=random()*W,y=random()*H,r=1.5+random()*3.5;ellipse(x,y,r,r,'#F1F8FF',.18+random()*.35);}}if(code>=95){const p=new Path();p.move(new Point(W-58,14));p.addLine(new Point(W-85,69));p.addLine(new Point(W-60,61));p.addLine(new Point(W-96,122));d.addPath(p);d.setStrokeColor(new Color('#E0C8FF',.35));d.setLineWidth(2);d.strokePath();}
+function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=family==='large'||family==='extraLarge'?620:family==='small'?600:286;d.size=new Size(W,H);d.opaque=true;d.respectScreenScale=false;const theme=themeFor(now,wx),rgb=theme.colors.map(c=>readableColor(c).slice(1).match(/../g).map(v=>parseInt(v,16)));function rect(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillRect(new Rect(x,y,w,h));}function ellipse(x,y,w,h,c,a=1){d.setFillColor(new Color(c,a));d.fillEllipse(new Rect(x,y,w,h));}function hex(arr){return '#'+arr.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');}for(let y=0;y<H;y+=3){const t=y/H,i=t<theme.locations[1]?0:1,f=clamp((t-theme.locations[i])/(theme.locations[i+1]-theme.locations[i]));rect(0,y,W,3,hex(rgb[i].map((v,j)=>v+(rgb[i+1][j]-v)*f)));}const band=daylightBand(now,wx),night=['night','deepnight','evening'].includes(band),code=Number(wx?.code),snow=(code>=71&&code<=77)||code===85||code===86,rain=[51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)||code>=95,fog=code===45||code===48,cloud=code>=1&&code<=3;let seed=117;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};if(!rain&&!snow&&!fog&&code!==3){if(night){for(let i=0;i<38;i++){const x=random()*W,y=random()*H,r=.9+random()*1.7;ellipse(x,y,r,r,'#E6F2FF',.17+random()*.32);}ellipse(W-94,17,51,51,'#E2EDFF',.30);ellipse(W-80,10,49,49,hex(rgb[0]),1);}else{const y=band==='dawn'||band==='sunset'?H-94:12;for(let i=4;i>=1;i--)ellipse(W-132-i*10,y-i*10,86+i*20,86+i*20,'#FFD4A0',.035);ellipse(W-132,y,86,86,'#FFE0A6',.22);}}if(cloud||fog){for(let i=0;i<5;i++){const x=random()*W-65,y=random()*H;ellipse(x,y,160,29,fog?'#E1EBF4':'#D0E0F7',.09);ellipse(x+33,y-12,80,36,'#E1EBF4',.07);}}if(rain){for(let i=0;i<70;i++){const x=random()*W,y=random()*H;d.setStrokeColor(new Color('#A9D7FF',.12+random()*.18));d.setLineWidth(1.2);const p=new Path();p.move(new Point(x,y));p.addLine(new Point(x-4,y+11));d.addPath(p);d.strokePath();}}if(snow){for(let i=0;i<78;i++){const x=random()*W,y=random()*H,r=1.5+random()*3.5;ellipse(x,y,r,r,'#F1F8FF',.18+random()*.35);}}if(code>=95){const p=new Path();p.move(new Point(W-58,14));p.addLine(new Point(W-85,69));p.addLine(new Point(W-60,61));p.addLine(new Point(W-96,122));d.addPath(p);d.setStrokeColor(new Color('#E0C8FF',.35));d.setLineWidth(2);d.strokePath();}
  rect(0,0,W,H,'#091123',.68);
  // Overlapping translucent shapes give the two sides of the sky soft, distinct light.
  for(let i=18;i>0;i--){
@@ -1020,7 +1314,7 @@ function skyArtwork(now,wx,family){const d=new DrawContext();const W=600,H=famil
  }
  return d.getImage();
 }
-function applyWidgetBackground(w,now,wx,family){const theme=weatherTheme(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{if(lowPower())w.backgroundGradient=g;else w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
+function applyWidgetBackground(w,now,wx,family){const theme=themeFor(now,wx);const g=new LinearGradient();g.colors=theme.colors.map(x=>new Color(readableColor(x)));g.locations=theme.locations;g.startPoint=new Point(0,0);g.endPoint=new Point(1,1);try{if(lowPower()||UI.theme!=="Auto")w.backgroundGradient=g;else w.backgroundImage=skyArtwork(now,wx,family);}catch(e){w.backgroundGradient=g;console.warn('Weather artwork: '+e);}}
 const TASK_PREFS="school_homework_levels.json";
 const DONE_FILE="school_homework_done.json";
 function nextDayPlan(now,marks){
@@ -1070,7 +1364,8 @@ function drawHomework(w,now,compact,inner){
   block.setPadding(inset,11,inset,11);
  }
  const summary=row(block);
- symbol(summary,"checklist",compact?11:14,C.muted);
+ const stale=HW.status!=="OK"||!HW.updatedAt||Date.now()-HW.updatedAt>60*MIN;
+ symbol(summary,stale?"clock.badge.exclamationmark":"checklist",compact?11:14,stale?C.yellow:C.muted);
  summary.addSpacer(4);
  const first=plan.pending[0],exam=plan.exams[0]||ekUpcoming(now).find(x=>x.kind==="exam");
  const date=compact?SHORT_DAYS[plan.date.getUTCDay()]+" "+dateText(plan.date):plan.title+" · "+dateText(plan.date);
@@ -1228,13 +1523,13 @@ function makeWidget(now,wx,transit,family){
    w.addSpacer(big?9:tight?2:5);
    if(big)w.addSpacer();
    footerSchool(w,me,now,inner,big);
-   if(big&&me.last&&other.last){
+   if(big&&me.last&&other.last&&UI.breaks&&!UI.focus){
     w.addSpacer(8);
     commonBreakRow(w,me,other,now);
    }
   }
   w.addSpacer();
-  drawHomework(w,now,!big,inner);
+  if(UI.homework&&!UI.focus)drawHomework(w,now,!big,inner);
  }
  const nextRefresh=Math.floor(Date.now()/MIN)*MIN+(lowPower()?5:1)*MIN;
  const arrivals=transit?nextTrams(transit.place,now,transit.rows).filter(t=>t.at!=null&&t.at>+now).map(t=>+realDate(new Date(t.at))+1000):[];
@@ -1263,20 +1558,13 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
   .tools a{padding:14px 0;color:#a6b5ce}
   #notice{position:fixed;top:10px;left:14px;right:14px;padding:13px 15px;z-index:4;font-size:14px;background:#d9ecff;color:#092341;font-weight:600;border-radius:16px;box-shadow:0 6px 26px #0005}
   @media(max-width:360px){body{padding-left:12px;padding-right:12px}.page-head h1{font-size:26px}}
-  </style></head><body>
-  <div class="page-head"><h1>${esc(title)}</h1>${title==="School Flow"?"":'<a id="open-flow" href="'+esc(actionURL({view:"flow"}))+'">Обзор дня ›</a>'}</div>
+  </style>${flowStyles()}</head><body>
+  <div class="page-head"><h1>${esc(title)}</h1>${title==="School Flow"?`<a href="${esc(actionURL({view:"updates"}))}">Обновления ›</a>`:'<a id="open-flow" href="'+esc(actionURL({view:"flow"}))+'">Обзор дня ›</a>'}</div>
   <div class="sub">${esc(subtitle)}</div>
   <div id="notice" role="status" hidden></div>
   ${body}${title==='Mājasdarbi'?'':ekLink()}
-  <div class="tools"><span>School Flow 17.4.0</span><a href="${esc(actionURL({view:'engine'}))}">Диагностика ›</a></div>
+  <div class="tools"><a href="${esc(actionURL({view:"updates"}))}">Обновления · ${SCHOOL_VERSION} ›</a><a href="${esc(actionURL({view:'engine'}))}">Диагностика ›</a></div>
   <script>
-  const flowLink=document.getElementById("open-flow");
-  if(flowLink)flowLink.onclick=()=>{
-   const notice=document.getElementById("notice");
-   notice.textContent="Закрой окно кнопкой Done, чтобы открыть обзор дня.";
-   notice.hidden=false;
-   setTimeout(()=>notice.hidden=true,4500);
-  };
   function selectTab(group,index){
    document.querySelectorAll('[data-group="'+group+'"]').forEach(el=>{
     const active=el.dataset.index===String(index);
@@ -1285,19 +1573,77 @@ async function presentDetails(title,subtitle,body,accent=C.blue,planRows=[]){
      if(active)el.scrollIntoView({block:'nearest',inline:'nearest'});
     }else el.hidden=!active;
    });
+   if(group==="flow"&&window.scrollY>0)window.scrollTo(0,0);
   }
   </script></body></html>`;
-  const view=new WebView();let wantsHomework=false,wantsFlow=false;view.shouldAllowRequest=r=>{const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);if(level){const row=planRows[Number(level[1])];if(row){const prefs=obj(readLocal(TASK_PREFS));prefs[row.id]={difficulty:Number(level[2])};saveLocal(TASK_PREFS,prefs);}return false;}const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);if(mark){const index=Number(mark[1]),done=mark[2]==='1',row=planRows[index];if(row && row.kind!=='exam'){try{writeDone(row,done);view.evaluateJavaScript(`{const b=document.getElementById('mark${index}');b.setAttribute('aria-pressed','${done}');b.textContent='${done?'✓ Готово · отменить':'Отметить готовым'}';}`).catch(()=>{});}catch(_){view.evaluateJavaScript("alert('Не удалось сохранить отметку')").catch(()=>{});}}return false;}if(r.url.startsWith('schoolflow-file:')){try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}return false;}if(r.url===actionURL({view:'engine'})){Safari.open(r.url);return false;}if(r.url===actionURL({view:'flow'})){wantsFlow=true;return false;}if(r.url===actionURL({view:'homework'})){wantsHomework=true;return false;}return true;};await view.loadHTML(html);await view.present(true);if(wantsHomework)await homeworkDetails();else if(wantsFlow)await flowDashboard(getNow());
+
+  const view=new WebView();
+  let nextView="";
+  function notice(message){
+   view.evaluateJavaScript(`{const el=document.getElementById("notice");el.textContent=${JSON.stringify(message)};el.hidden=false;setTimeout(()=>el.hidden=true,4500);}`).catch(()=>{});
+  }
+  view.shouldAllowRequest=r=>{
+   if(r.url.startsWith("schoolflow-style:")){
+    try{
+     const settings=appearance(JSON.parse(decodeURIComponent(r.url.slice("schoolflow-style:".length))));
+     if(settings.startTerm&&settings.endTerm&&settings.startTerm>settings.endTerm)throw Error("DATES");
+     const {fm,path}=localFile(PREF_FILE);
+     fm.writeString(path,JSON.stringify(settings));
+     setAppearance(settings);
+     notice("Сохранено. Виджет изменится при обновлении.");
+    }catch(_){notice("Не удалось сохранить настройки.");}
+    return false;
+   }
+   const level=/^schoolflow-level:(\d+):([1-3])$/.exec(r.url);
+   if(level){
+    const row=planRows[Number(level[1])];
+    if(row){
+     const prefs=obj(readLocal(TASK_PREFS));
+     prefs[row.id]={difficulty:Number(level[2])};
+     saveLocal(TASK_PREFS,prefs);
+    }
+    return false;
+   }
+   const mark=/^schoolflow-done:(\d+):([01])$/.exec(r.url);
+   if(mark){
+    const index=Number(mark[1]),done=mark[2]==="1",row=planRows[index];
+    if(row&&row.kind!=="exam"){
+     try{
+      writeDone(row,done);
+      view.evaluateJavaScript(`{const b=document.getElementById("mark${index}");b.setAttribute("aria-pressed","${done}");b.textContent="${done?"✓ Готово · отменить":"Отметить готовым"}";}`).catch(()=>{});
+     }catch(_){notice("Не удалось сохранить отметку.");}
+    }
+    return false;
+   }
+   if(r.url.startsWith("schoolflow-file:")){
+    try{const url=hwFileUrl(decodeURIComponent(r.url.slice(16)));if(url)Safari.open(url);}catch(_){}
+    return false;
+   }
+   if(r.url===actionURL({view:"engine"})){Safari.open(r.url);return false;}
+   for(const name of ["updates","flow","homework"]){
+    if(r.url===actionURL({view:name})){
+     nextView=name;
+     notice("Закрой окно кнопкой Done для перехода.");
+     return false;
+    }
+   }
+   return true;
+  };
+  await view.loadHTML(html);
+  await view.present(true);
+  if(nextView==="homework")await homeworkDetails();
+  if(nextView==="flow")await flowDashboard(getNow());
+  if(nextView==="updates")await schoolUpdates();
 }
 function tabs(group,labels,active){return `<div class="tabs">${labels.map((label,i)=>`<button data-group="${group}" data-index="${i}" aria-selected="${i===active}" onclick="selectTab('${group}',${i})">${esc(label)}</button>`).join("")}</div>`;}
 function tabPanel(group,i,active,body){return `<section data-group="${group}" data-index="${i}" ${i===active?"":"hidden"}>${body}</section>`;}
-function classDayBody(cls,d,now){
+function classDayBody(cls,d,now,planRows,done={}){
  const lessons=daySchedule(d,cls);
  const tasks=cls==="9c"?hwRows(d):[];
  const seen=new Set();
  const rows=lessons.map(lesson=>{
   const key=hwKey(lesson.subj);
-  const related=tasks.filter(task=>key && hwKey(task.subject)===key && !seen.has(task.id));
+  const related=tasks.filter(task=>key && hwKey(task.subject)===key && (!task.lessonNumber||task.lessonNumber===lesson.n) && !seen.has(task.id));
   for(const task of related)seen.add(task.id);
   const location=room(lesson.room);
   return `<article class="lesson" data-from="${+realDate(lesson.start)}" data-to="${+realDate(lesson.end)}" style="--subject:hsl(${subjectHue(lesson.subj)} 78% 76%)">
@@ -1306,14 +1652,15 @@ function classDayBody(cls,d,now){
     <div class="lesson-head"><strong>${esc(lesson.subj)}</strong><span class="slot">${esc(lesson.n)}-й урок</span></div>
     <div class="lesson-meta"><span>${esc(location||"Кабинет не указан")}</span><b class="live"></b></div>
     <div class="elapsed"><i></i></div>
-    ${hwMarkup(related)}
+    ${diaryTaskList(related,planRows,done,now)}
    </div>
   </article>`;
  }).join("");
  const unmatched=tasks.filter(task=>!seen.has(task.id));
- const extra=unmatched.map(task=>`<div class="unmatched"><strong>${esc(task.subject)}</strong>${hwMarkup([task])}</div>`).join("");
+ const extra=unmatched.map(task=>`<div class="unmatched"><strong>${esc(task.subject)}</strong>${diaryTaskList([task],planRows,done,now)}</div>`).join("");
  const end=lessons.length?"До "+hm(lessons[lessons.length-1].end):"";
  return `<div class="day-caption"><h2>${FULL_DAYS[d.getUTCDay()]}, ${dateText(d)}</h2><span>${end}</span></div>
+  ${changeSummary(d,cls,lessons)}
   <button class="earlier" aria-expanded="false" hidden></button>
   ${rows||'<div class="free-day">Уроков нет</div>'}
   ${extra?'<h3>Другие задания</h3>'+extra:""}
@@ -1339,12 +1686,13 @@ async function classDetails(cls,now,initialDate=midnight(now)){
   return `<button data-day="${i}" data-marker="${marker}" aria-label="${FULL_DAYS[d.getUTCDay()]}, ${label}" ${i===today?'aria-current="date"':""}>
    <small>${SHORT_DAYS[d.getUTCDay()]}</small><b>${d.getUTCDate()}</b><i></i></button>`;
  }).join("");
+ const planRows=[],done=obj(readLocal(DONE_FILE));
  const panels=days.map((d,i)=>["9c","9b"].map(c=>
-  `<section class="diarypanel" data-diaryday="${i}" data-diaryclass="${c}" hidden>${classDayBody(c,d,now)}</section>`
+  `<section class="diarypanel" data-diaryday="${i}" data-diaryclass="${c}" hidden>${classDayBody(c,d,now,planRows,done)}</section>`
  ).join("")).join("");
  const body=`<style>
-  .diary{--class:#9ad5ff;--paper:rgba(23,35,55,.86);font-variant-numeric:tabular-nums}
-  .diary[data-class="9b"]{--class:#ffbddf}
+  .diary{--class:${C.blue};--paper:rgba(23,35,55,.86);font-variant-numeric:tabular-nums}
+  .diary[data-class="9b"]{--class:${C.pink}}
   .calendar{position:sticky;top:0;z-index:2;padding:10px 0 12px;background:rgba(13,21,36,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid #ffffff17}
   .class-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:#ffffff0d}
   .class-switch button{overflow:hidden;text-overflow:ellipsis;min-width:0;min-height:37px;background:transparent;border:0;color:#bdcce1;font-size:14px}
@@ -1388,6 +1736,7 @@ async function classDetails(cls,now,initialDate=midnight(now)){
   .diary .hw{margin:10px 0 0;padding:10px 0 0;border:0;border-top:1px solid #ffffff1a;background:none;border-radius:0}
   .diary .hwtitle{font-size:12px}.diary .hwtext{font-size:14px}
   .diary a{overflow-wrap:anywhere}
+  .diary [id^=mark]{display:block;margin-top:8px;min-height:40px}
   @media(max-width:360px){#week-name{font-size:12px}.week-nav button{font-size:13px}.week-nav .arrow{min-width:31px}.lesson{gap:7px;grid-template-columns:41px minmax(0,1fr)}.lesson-head{flex-wrap:wrap}.lesson-head strong{font-size:15px}.content{padding-right:10px}}
  </style>
  <div class="diary" data-class="${selected}">
@@ -1465,7 +1814,7 @@ async function classDetails(cls,now,initialDate=midnight(now)){
  showDay(day);
  setInterval(updateLessons,15000);
  </script>`;
- await presentDetails("Дневник","Время Риги",body);
+ await presentDetails("Дневник","Рига · "+freshness(),body,C.blue,planRows);
 }
 
 function departuresForDay(place,route,day,now){
@@ -1482,15 +1831,12 @@ function routeDayBody(place,route,d,now){
 async function tramDetails(route,place,now,source="",gps=null){
   const data=await getTransit(place,now,true);now=getNow();
   const routes=route==="both"?["7","14"]:[route];
-  const nearest=nextTrams(place,now,list(data?.rows));
   const upcoming=upcomingTrams(place,now,data?.rows,3).filter(t=>routes.includes(t.route));
-  /* previous nearest-only selection
-  const unused=routes.flatMap(r=>{
-    const live=list(data?.rows).filter(t=>t.route===r&&Number.isFinite(t.at)&&t.at>=+now&&t.at<=+now+180*MIN).sort((a,b)=>a.at-b.at);
-    const next=nearest.find(t=>t.route===r);
-    return live.length?live.slice(0,4):next?.at!=null?[next]:[];
-  }).sort((a,b)=>a.at-b.at); */
+  const suggested=reachableRide(upcoming,now,place,gps);
   let body=`<section><h2>Ближайшие трамваи</h2>${upcoming.map(t=>`<div class="item"><div class="num" style="color:${t.route==="7"?C.green:C.blue}">№${esc(t.route)}<div class="muted">${hm(new Date(t.at))}</div></div><div class="name">${esc(duration(minutes(now,t.at)))}<div class="muted">${ymd(new Date(t.at))!==ymd(now)?"Завтра · ":""}${t.live?"Данные транспорта":"По сохранённому расписанию"}</div></div></div>`).join("")||'<div class="sub">Нет данных</div>'}</section>`;
+  if(suggested){
+   body=`<section class="meet">Можно успеть пешком<b>№${esc(suggested.route)} · ${hm(new Date(suggested.at))}</b>Около ${gps.walk} мин до остановки и 1 мин на посадку. ${suggested.live?"По данным транспорта.":"По расписанию."}</section>`+body;
+  }
   const walkLate=schoolWalkLate(now,lessonState(now,"9c"),gps);
   if(walkLate)body=`<section><h2>Пешком до школы</h2><p>Около ${gps.schoolWalk} мин. ${esc(schoolWalkWarning(walkLate))} к первому уроку.</p></section>`+body;
   const days=[midnight(now),plusDays(midnight(now),1)];
@@ -1513,13 +1859,85 @@ function sharedBreaks(a,b){
  const gaps=lessons=>lessons.slice(1).map((lesson,i)=>[+lessons[i].end,+lesson.start]);
  return gaps(a).flatMap(([start,end])=>gaps(b).map(([s,e])=>[Math.max(s,start),Math.min(e,end)])).filter(([s,e])=>s<e);
 }
+
+function changeSummary(d,cls,lessons){
+ const base=daySchedule(d,cls,true);
+ const changes=[];
+ for(const a of base){
+  const b=lessons.find(x=>x.n===a.n),prefix=a.n+"-й · ";
+  if(!b){changes.push(prefix+subject(a.subj)+" отменён");continue;}
+  if(a.subj!==b.subj)changes.push(prefix+subject(a.subj)+" → "+subject(b.subj));
+  if(a.room!==b.room)changes.push(prefix+(room(a.room)||"Без кабинета")+" → "+(room(b.room)||"Уточняется"));
+  if(+a.start!==+b.start||+a.end!==+b.end)changes.push(prefix+"Новое время "+hm(b.start)+"–"+hm(b.end));
+ }
+ for(const b of lessons)if(!base.some(a=>a.n===b.n))changes.push(b.n+"-й · Добавлен "+subject(b.subj));
+ return changes.length?`<div class="change"><strong>Изменения</strong><br>${changes.map(esc).join("<br>")}</div>`:"";
+}
+function markButton(index,done){
+ return `<button id="mark${index}" aria-pressed="${done}" onclick="location.href='schoolflow-done:${index}:'+(this.getAttribute('aria-pressed')==='true'?0:1)">${done?"✓ Готово · отменить":"Отметить готовым"}</button>`;
+}
+function diaryTaskList(tasks,planRows,done,now){
+ return tasks.map(task=>{
+  const content=hwMarkup([task]);
+  if(!planRows||task.kind==="exam"||task.date<ymd(now))return content;
+  const index=planRows.push(task)-1;
+  return content+markButton(index,!!done[task.id]);
+ }).join("");
+}
+function freshness(){
+ if(!HW.updatedAt)return "E-klase · "+ekStatus();
+ const age=Math.max(0,Math.floor((Date.now()-HW.updatedAt)/MIN));
+ const stamp=age<1?"только что":age<60?age+" мин назад":age<1440?Math.floor(age/60)+" ч назад":Math.floor(age/1440)+" дн. назад";
+ return "E-klase · "+stamp+(HW.status==="OK"?"":" · "+ekStatus());
+}
+function reachableRide(entries,now,place,gps){
+ const age=Date.now()-gps?.ts;
+ if(!gps?.key||gps.key!==place?.key||gps.approx||!Number.isInteger(gps.walk)||gps.walk<1||!(age>=0&&age<3*MIN))return null;
+ const ready=+now+(gps.walk+1)*MIN;
+ const ordered=entries.filter(t=>Number.isFinite(t.at)&&t.at>=ready&&t.at<=+now+90*MIN).sort((a,b)=>a.at-b.at);
+ return ordered[0]||null;
+}
+function sameRide(a,b){return !!a&&!!b&&a.route===b.route&&a.at===b.at;}
 function arinaPanel(now,a,b){
  if(!a.length||!b.length)return 'Сегодня нет занятий у обоих классов одновременно.';
  const breaks=sharedBreaks(a,b).filter(([,e])=>e>+now);
  const endA=a[a.length-1].end,endB=b[b.length-1].end;
- const line=breaks.map(([s,e])=>'<p>'+hm(new Date(s))+'–'+hm(new Date(e))+' · '+(s<=now?'перемена сейчас':'через '+duration(minutes(now,s)))+'</p>').join('');
- return (line||'<p>Общих перемен до конца дня нет.</p>')+'Оба свободны с '+hm(new Date(Math.max(endA,endB)))+' · 9C '+hm(endA)+' / 9B '+hm(endB);
+ const difference=Math.abs(+endA-endB)/MIN;
+ const end=difference?((endA<endB?"9C":"9B")+" заканчивает на "+duration(difference)+" раньше"):"Уроки заканчиваются одновременно";
+ const list=breaks.map(([s,e])=>`<div class="pair" data-break="${+realDate(new Date(s))}" data-until="${+realDate(new Date(e))}">
+  <span>${hm(new Date(s))}–${hm(new Date(e))} · ${duration((e-s)/MIN)}</span><b></b></div>`).join("");
+ return `<div id="meet" class="meet"><span></span><b></b><small></small></div>
+ ${list}<p id="no-meet" class="sub" hidden>Общих перемен до конца дня нет.</p>
+ <script>
+ (()=>{
+  const slots=[...document.querySelectorAll("[data-break]")],hero=document.getElementById("meet");
+  function showBreaks(){
+   const now=Date.now();
+   let next=null;
+   for(const slot of slots){
+    const start=+slot.dataset.break,finish=+slot.dataset.until;
+    slot.hidden=now>=finish;
+    if(slot.hidden)continue;
+    const active=start<=now;
+    const count=Math.ceil(((active?finish:start)-now)/60000);
+    slot.querySelector("b").textContent=active?"Сейчас":"Через "+count+" мин";
+    if(!next){
+     next=slot;
+     slot.hidden=true;
+     hero.querySelector("span").textContent=active?"Перемена идёт":"Общая перемена";
+     hero.querySelector("b").textContent=(active?"Ещё ":"Через ")+count+" мин";
+     hero.querySelector("small").textContent=slot.querySelector("span").textContent;
+    }
+   }
+   hero.hidden=!next;
+   document.getElementById("no-meet").hidden=!!next;
+  }
+  showBreaks();setInterval(showBreaks,15000);
+ })();
+ </script>
+ <h2>После занятий</h2><p>Оба свободны с ${hm(new Date(Math.max(endA,endB)))}</p><div class="pair">9C · ${hm(endA)}<span>9B · ${hm(endB)}</span></div><p class="sub">${end}</p>`;
 }
+
 function morningPlan(now,wx,rides,lesson){
  if(!lesson)return 'В расписании нет предстоящих уроков.';
  const opts=obj(USER.morning);
@@ -1539,9 +1957,9 @@ function gradesPanel(){
   subjects.get(grade.subject).push(grade.value);
  }
  if(!subjects.size)return 'В доступных данных дневника нет числовых оценок.';
- return '<p class="sub">По оценкам за загруженные недели. Прогноз округляет среднее без весов учителя.</p>'+Array.from(subjects,([name,values])=>{
+ return '<p class="sub">По оценкам за загруженные недели. Все оценки равного веса. Выбери цель, чтобы узнать, какая следующая оценка даст нужное среднее.</p>'+Array.from(subjects,([name,values])=>{
   const avg=values.reduce((a,b)=>a+b,0)/values.length;
-  return '<p><b>'+esc(name)+'</b> · '+values.join(', ')+'<br>Среднее '+avg.toFixed(2)+' · ориентир '+Math.round(avg)+'</p>';
+  return '<p><b>'+esc(name)+'</b> · '+values.join(', ')+'<br>Среднее '+avg.toFixed(2)+' · ориентир '+Math.round(avg)+'</p>'+gradeControls(values,name);
  }).join('');
 }
 async function flowDashboard(now){
@@ -1563,17 +1981,20 @@ async function flowDashboard(now){
   return '<article data-difficulty="'+diff+'" class="item"><div class="name">'+esc(t.date+' · '+t.subject)+'<div class="sub">'+(urgent?'Высокий приоритет':'По плану')+'</div>'+hwMarkup([t])+'<p>Сложность <select onchange="this.closest(\'article\').dataset.difficulty=this.value;sortTasks();location.href=\'schoolflow-level:'+i+':\'+this.value">'+['Легко','Средне','Сложно'].map((v,n)=>'<option value="'+(n+1)+'" '+(diff===n+1?'selected':'')+'>'+v+'</option>').join('')+'</select></p><button id="mark'+i+'" aria-pressed="'+done+'" onclick="location.href=\'schoolflow-done:'+i+':\'+(this.getAttribute(\'aria-pressed\')===\'true\'?0:1)">'+(done?'✓ Готово · отменить':'Отметить готовым')+'</button></div></article>';
  }).join('');
  const homework='<p id="completion"></p><label>Сортировка <select id="order" onchange="sortTasks()"><option>По сроку</option><option>Сначала сложные</option></select></label><div id="tasklist">'+cards+'</div><script>const cards=[...document.querySelectorAll("#tasklist article")];function sortTasks(){const byLevel=document.getElementById("order").selectedIndex;cards.slice().sort((a,b)=>byLevel?b.dataset.difficulty-a.dataset.difficulty:cards.indexOf(a)-cards.indexOf(b)).forEach(el=>el.parentNode.append(el))}function updateCount(){document.getElementById("completion").textContent="Готово "+document.querySelectorAll("#tasklist [aria-pressed=true]").length+" из "+cards.length}updateCount();new MutationObserver(updateCount).observe(document.getElementById("tasklist"),{attributes:true,attributeFilter:["aria-pressed"],subtree:true})</script>';
- const labels=['Сегодня','Arina Flow','Задания','Оценки','Контрольные'];
- const panels=['<h2>Live Timeline · 9C</h2>'+(timeline?timeline+'<script>function tick(){const now=Date.now();for(const el of document.querySelectorAll("[data-start]")){const s=Number(el.dataset.start),e=Number(el.dataset.end);el.querySelector("progress").value=Math.max(0,Math.min(1,(now-s)/(e-s)));el.querySelector(".phase").textContent=now>=s&&now<e?" · Сейчас":""}}tick();setInterval(tick,15000)</script>':'Сегодня нет уроков.')+'<h2>Smart Morning</h2>'+(first?dateText(first.start)+' · ':'')+morningPlan(now,wx,rides,first),arinaPanel(now,a,b),homework,gradesPanel(),exams.map(e=>'<p><b>'+esc(e.date+' · '+e.subject)+'</b> · '+(e.date===today?'сегодня':'через '+Math.round((Date.parse(e.date+'T00:00:00Z')-midnight(now))/DAY)+' дн.')+'</p>'+examMarkup(e)+hwFileMarkup(e)).join('')||'В загруженном дневнике нет предстоящих контрольных.'];
- const theme=weatherTheme(now,wx);
- await presentDetails('School Flow',dateText(now)+' · Рига · '+ekStatus(),'<style>body{background:linear-gradient(145deg,'+theme.colors.map(readableColor).join(',')+') fixed}section{background:#121d2eea}select{font:inherit;color:inherit;background:#253349;border-radius:8px;padding:4px}h2:not(:first-child){margin-top:22px}</style>'+tabs('flow',labels,0)+panels.map((v,i)=>tabPanel('flow',i,0,v)).join(''),C.blue,tasks);
+ const labels=['Сегодня','Arina Flow','Задания','Оценки','Контрольные','Настройки'];
+ const panels=[progressPanel(now)+changeSummary(now,'9c',a)+'<h2>Live Timeline · 9C</h2>'+(timeline?timeline+'<script>function tick(){const now=Date.now();for(const el of document.querySelectorAll("[data-start]")){const s=Number(el.dataset.start),e=Number(el.dataset.end);el.querySelector("progress").value=Math.max(0,Math.min(1,(now-s)/(e-s)));el.querySelector(".phase").textContent=now>=s&&now<e?" · Сейчас":""}}tick();setInterval(tick,15000)</script>':'Сегодня нет уроков.')+'<h2>Smart Morning</h2>'+(first?dateText(first.start)+' · ':'')+morningPlan(now,wx,rides,first),arinaPanel(now,a,b),homework,gradesPanel(),exams.map(e=>'<p><b>'+esc(e.date+' · '+e.subject)+'</b> · '+(e.date===today?'сегодня':'через '+Math.round((Date.parse(e.date+'T00:00:00Z')-midnight(now))/DAY)+' дн.')+'</p>'+examMarkup(e)+hwFileMarkup(e)).join('')||'В загруженном дневнике нет предстоящих контрольных.',preferencesMarkup()];
+ const theme=themeFor(now,wx);
+ await presentDetails('School Flow',dateText(now)+' · Рига · '+freshness(),'<style>body{background:linear-gradient(145deg,'+theme.colors.map(readableColor).join(',')+') fixed}section{background:#121d2eea}select{font:inherit;color:inherit;background:#253349;border-radius:8px;padding:4px}h2:not(:first-child){margin-top:22px}</style>'+tabs('flow',labels,0)+panels.map((v,i)=>tabPanel('flow',i,0,v)).join(''),C.blue,tasks);
 }
 
 async function main(){
+  if(await launchNewerSchool())return;
   const action=args.widgetAction;
   const isRefresh=action?.id==="refresh";
   const q=obj(args.queryParameters);
   const force=isRefresh||q.refresh==="1";
+  if(!config.runsInWidget&&!action&&q.view==="updates"){await schoolUpdates();return;}
+  setAppearance(readLocal(PREF_FILE));
   await loadSchedule();
   HW=obj(readLocal(EK_FILE));
   if(config.runsInWidget&&!action&&config.widgetFamily==="accessoryRectangular"){
@@ -1586,11 +2007,14 @@ async function main(){
     return;
   }
   if(!config.runsInWidget&&!action&&q.view==="homework"){await homeworkDetails();return;}
-  if(force||!config.runsInWidget||!lowPower()||!HW.updatedAt||Date.now()-HW.updatedAt>120*MIN)await refreshHomework(force);
+  const homeWidget=(config.runsInWidget||action)&&!(config.widgetFamily||"").startsWith("accessory");
+  const sync=force||!config.runsInWidget||!lowPower()||!HW.updatedAt||Date.now()-HW.updatedAt>120*MIN;
+  const homework=sync?refreshHomework(force):null;
+  if(!homeWidget)await homework;
   if(!config.runsInWidget&&!action&&q.view==="tomorrow"){await tomorrowDetails();return;}
   if(!config.runsInWidget&&!action&&!force&&q.view!=="preview"){
     // Direct launches (including the old widget's Run Script setting) also open the right page.
-    if(q.view==="locktram"&&has(PLACES,q.stop)){const gps=await locateStop(true);const place=gps?transitPlace(lessonState(getNow(),"9c"),gps,true):PLACES[q.stop];await tramDetails("both",place,getNow(),gpsLabel(gps));}
+    if(q.view==="locktram"&&has(PLACES,q.stop)){const gps=await locateStop(true);const place=gps?transitPlace(lessonState(getNow(),"9c"),gps,true):PLACES[q.stop];await tramDetails("both",place,getNow(),gpsLabel(gps),gps);}
     else if(q.view==="engine"){const d=obj(readLocal(ENGINE_FILE));await presentDetails("Smart Engine",lowPower()?"Энергосбережение включено · данные могут устаревать":"Обычный режим",'<section>'+Object.entries(d).map(([k,v])=>'<p>'+esc(k)+' · '+esc(v.value)+' · '+esc(new Date(v.ts).toLocaleTimeString())+'</p>').join("")+'<p>E-klase: '+esc(ekStatus())+'</p></section>');}
     else if(q.view==="flow")await flowDashboard(getNow());
     else if(q.view==="class"&&["9c","9b"].includes(q.cls))await classDetails(q.cls,getNow());
@@ -1603,7 +2027,7 @@ async function main(){
     return;
   }
   let now=getNow();
-  const [wx,firstTransit]=await Promise.all([getWeather(force),resolveTransit(lessonState(now,"9c"),now,force)]);
+  const [wx,firstTransit]=await Promise.all([getWeather(force),resolveTransit(lessonState(now,"9c"),now,force),homework]);
   now=getNow();
   const state=lessonState(now,"9c");
   const expected=transitPlace(state,firstTransit?.gps);
