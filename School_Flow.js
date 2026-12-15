@@ -1,5 +1,5 @@
-// FLOW-PAYLOAD school 18.0.0
-// School Flow v18.0.0 E-klase Connect — Scriptable (iPhone)
+// FLOW-PAYLOAD school 18.0.1
+// School Flow v18.0.1 E-klase Connect — Scriptable (iPhone)
 // Recommended: medium or large Home Screen widget. No widget parameter required.
 // Private timetable and route profile supplied by local installer.
 const TZ = "Europe/Riga", MIN = 60000, DAY = 86400000;
@@ -196,7 +196,7 @@ async function ekLogin(){
  if(!callback&&!oidcError)await view.present(true);
  if(!callback&&!oidcError){try{const address=await view.evaluateJavaScript("location.href");record(address);const status=ekCallbackStatus(address,p);if(status==="code")callback=address;if(status==="oidc_error")oidcError=true;}catch(_){}}
  if(callback)return await ekFinish(callback,p);
- const report=["School Flow 18.0.0","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
+ const report=["School Flow 18.0.1","Код получен: нет","OIDC отказ: "+(oidcError?"да":"нет"),"Этапы: "+(trace.join(" → ")||"не получены")].join("\n");
  const e=new Alert();e.title="Вход не завершён";e.message=report+"\n\nПопробуй новый вход через Safari. Отчёт не содержит URL, кодов или токенов.";e.addAction("Скопировать отчёт");e.addCancelAction("Закрыть");if(await e.presentAlert()===0)Pasteboard.copyString(report);return false;
 }
 
@@ -428,7 +428,7 @@ async function refreshHomework(force=false){
 }
 async function ekSessionReport(){
  const session=ekSession();
- const lines=["School Flow 18.0.0","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
+ const lines=["School Flow 18.0.1","Сессия: "+(session.access?"получена":"нет"),"Refresh token: "+(session.refresh?"есть":"нет"),"Срок: "+(session.expires>0?Math.round((session.expires-Date.now())/1000)+" сек.":"не указан"),"Этап: "+(["profile","diary","diary retry","refresh","normalize"].includes(HW.stage)?HW.stage:"не проверен"),"Ответ: "+(ekSafeError({message:HW.detail})), "Первый ответ: "+(HW.firstError?ekSafeError({message:HW.firstError}):"—")];
  try{const cfg=await ekRequest(EK_CONFIG);if(ekTrustedEndpoint(cfg?.oidcDiscoveryUrl)){const d=await ekRequest(cfg.oidcDiscoveryUrl);const scopes=list(d?.scopes_supported).filter(s=>typeof s==="string"&&/^[a-zA-Z0-9._:-]{1,60}$/.test(s)).slice(0,30);lines.push("Доступные scopes: "+(scopes.join(", ")||"не указаны"));const granted=String(session.scope||"").split(/\s+/).filter(s=>scopes.includes(s));lines.push("Выданные scopes (из публичного списка): "+(granted.join(", ")||"не указаны"));}}catch(_){lines.push("Scopes: недоступны");}
  for(const p of list(HW.weekReports)){
   lines.push(p.from+" — "+p.to+" · "+p.result,"Дней: "+p.days+"; уроков: "+p.lessons+"; записей ДЗ: "+p.items+"; принято: "+p.accepted,
@@ -775,7 +775,7 @@ function flowStyles(){
 
 
 
-const SCHOOL_VERSION="18.0.0";
+const SCHOOL_VERSION="18.0.1";
 const RELEASE_REPO="Odinadsatij/Flow-Widgets";
 const RELEASE_KEY="school-flow.release.v1";
 const RELEASE_FILE="School_Flow.js";
@@ -1032,20 +1032,35 @@ function classCard(parent,state,now,other,width,big,decoration){
  timer(remaining,state.current?lesson.end:lesson.start,now,big?16:12,accent);
 }
 
+// Keep the full class code inside the badge regardless of WidgetText compression.
+function classBadge(tile,other,accent,size,big){
+ const ctx=new DrawContext();
+ ctx.size=new Size(size,size);
+ ctx.opaque=false;
+ ctx.respectScreenScale=true;
+ const shape=new Path(),radius=big?12:8;
+ shape.addRoundedRect(new Rect(0,0,size,size),radius,radius);
+ ctx.setFillColor(new Color(accent));
+ ctx.addPath(shape);
+ ctx.fillPath();
+ const font=big?16:12;
+ ctx.setFont(Font.boldSystemFont(font));
+ ctx.setTextAlignedCenter();
+ ctx.setTextColor(new Color(other?"#532443":"#102E51"));
+ ctx.drawTextInRect(other?"9B":"9C",new Rect(0,(size-font*1.2)/2,size,font*1.5));
+ const image=tile.addImage(ctx.getImage());
+ image.imageSize=new Size(size,size);
+ image.applyFittingContentMode();
+}
+
 function sharedClassTile(parent,state,other,width,height,decoration,big){
  const lesson=state.current||state.next;
  const tile=row(parent),accent=other?C.pink:C.blue;
  tile.size=new Size(width,height);
  tile.setPadding(2,big?12:7,2,big?12:7);
  tile.url=actionURL({view:"class",cls:other?"9b":"9c"});
- const badge=row(tile);
  const size=big?35:26,gap=big?9:7;
- badge.size=new Size(size,size);
- badge.cornerRadius=big?12:8;
- badge.backgroundColor=new Color(accent);
- badge.addSpacer();
- text(badge,other?"9B":"9C",big?16:12,other?"#532443":"#102E51","bold");
- badge.addSpacer();
+ classBadge(tile,other,accent,size,big);
  tile.addSpacer(gap);
  const info=col(tile),name=compactSubject(lesson.subj);
  const available=width-size-gap-(big?24:14);

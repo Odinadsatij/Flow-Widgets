@@ -66,6 +66,29 @@ function offer(version,action){
 async function install(){
  await run("checkRelease().then(installRelease)");
 }
+// Class codes must render in the badge image, even when the subject takes all remaining space.
+const badges=[];
+env.Color=class{constructor(hex){this.hex=hex;}};
+env.Font={boldSystemFont:size=>size};
+env.Path=class{addRoundedRect(){}};
+env.Size=class{constructor(width,height){Object.assign(this,{width,height});}};
+env.Rect=class{constructor(x,y,width,height){Object.assign(this,{x,y,width,height});}};
+env.DrawContext=class{
+ setFillColor(){} addPath(){} fillPath(){} setTextColor(){}
+ setFont(font){this.font=font;} setTextAlignedCenter(){this.centered=true;}
+ drawTextInRect(label,rect){this.label=label;this.rect=rect;}
+ getImage(){return this;}
+};
+env.tile={addImage(ctx){badges.push(ctx);return {applyFittingContentMode(){}};}};
+for(const size of [26,35])for(const other of [false,true]){
+ run(`classBadge(tile,${other},"#ffffff",${size},${size===35})`);
+ const badge=badges.at(-1);
+ assert.equal(badge.label,other?"9B":"9C");
+ assert.ok(badge.centered&&badge.respectScreenScale);
+ assert.equal(badge.rect.width,size);
+ assert.ok(badge.font*2<size&&badge.rect.y+badge.rect.height<=size);
+}
+
 (async()=>{
  run(`HW={status:"OK",updatedAt:Date.now(),homework:[{date:ymd(n),id:"1",task:"Read",subject:"Math"}]};`);
  await run(`classDetails("9c",n)`);
